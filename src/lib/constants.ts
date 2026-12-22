@@ -110,10 +110,21 @@ export const MONTH_OPTIONS = [
 ];
 
 export const OFFICIAL_PRIMARY_CLAUSE =
-  "(filetype:pdf OR site:gov.in OR site:nic.in OR site:gov OR site:eci.gov.in OR site:affidavit.eci.gov.in OR site:myneta.info OR site:indiankanoon.org OR tender OR affidavit OR gazette)";
+  "(filetype:pdf OR site:gov.in OR site:nic.in OR site:egazette.gov.in OR site:indiankanoon.org OR site:sansad.in OR site:eci.gov.in OR site:affidavit.eci.gov.in OR site:myneta.info OR site:gov OR site:edu)";
 
 export const OFFICIAL_EXTENDED_CLAUSE =
-  "(filetype:pdf OR site:gov.in OR site:nic.in OR site:gov OR site:eci.gov.in OR site:affidavit.eci.gov.in OR site:myneta.info OR site:indiankanoon.org OR site:usaspending.gov OR tender OR affidavit OR gazette)";
+  "(filetype:pdf OR site:gov.in OR site:nic.in OR site:egazette.gov.in OR site:indiankanoon.org OR site:sansad.in OR site:eci.gov.in OR site:affidavit.eci.gov.in OR site:myneta.info OR site:gov OR site:edu OR site:usaspending.gov)";
+
+export const PAPER_TRAIL_MAINSTREAM_EXCLUSIONS: string[] = [
+  "timesofindia.indiatimes.com",
+  "hindustantimes.com",
+  "indiatoday.in",
+  "ndtv.com",
+  "bbc.com",
+  "cnn.com",
+  "indianexpress.com",
+  "thehindu.com",
+];
 
 export function buildYearOptions(): string[] {
   const currentYear = new Date().getFullYear();

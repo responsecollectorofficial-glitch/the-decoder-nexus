@@ -827,22 +827,34 @@ export async function POST(req: NextRequest) {
   const providersThatSucceeded = new Set<SearchProviderId>();
 
   for (const query of queriesConstructed) {
-    // Try primary first unless already known dead during this run
-    if (!currentPrimaryDead) {
-      const res = await executeProvider(primaryProvider, query, apiKeys);
+    // Prefer Serper.dev (raw Google) for operator-heavy paper-trail dorks using site:, -site:, filetype:
+    const queryPrimary: SearchProviderId =
+      query.preferSerper && apiKeys.serperKey.trim()
+        ? "serper"
+        : primaryProvider;
+    const querySecondary: SearchProviderId =
+      queryPrimary === "tavily" ? "serper" : "tavily";
+    const isPrimaryDead =
+      queryPrimary === primaryProvider ? currentPrimaryDead : currentSecondaryDead;
+    const isSecondaryDead =
+      querySecondary === secondaryProvider ? currentSecondaryDead : currentPrimaryDead;
+
+    // Try query primary first unless already known dead during this run
+    if (!isPrimaryDead) {
+      const res = await executeProvider(queryPrimary, query, apiKeys);
       if (res.ok) {
-        creditsDelta[primaryProvider] += 1;
+        creditsDelta[queryPrimary] += 1;
         if (!usingByok) {
-          await incrementGlobalApiUsage(primaryProvider, 1);
+          await incrementGlobalApiUsage(queryPrimary, 1);
         }
-        providersThatSucceeded.add(primaryProvider);
+        providersThatSucceeded.add(queryPrimary);
         collectedDocs.push(...res.docs);
         queriesExecuted.push({
           id: query.id,
           label: query.label,
           queryString: query.queryString,
           googleSearchUrl: query.googleSearchUrl,
-          providerUsed: primaryProvider,
+          providerUsed: queryPrimary,
           resultCount: res.docs.length,
           creditsConsumed: 1,
           status: "ok",
@@ -851,14 +863,18 @@ export async function POST(req: NextRequest) {
       }
 
       // Primary failed — record failure, log upstream error (no keys logged), and trigger failover
-      currentPrimaryDead = true;
+      if (queryPrimary === primaryProvider) {
+        currentPrimaryDead = true;
+      } else {
+        currentSecondaryDead = true;
+      }
       const reason =
-        res.error || `${providerLabel(primaryProvider)} unavailable.`;
+        res.error || `${providerLabel(queryPrimary)} unavailable.`;
       console.warn(
-        `[investigate failover] primary=${primaryProvider} status=${res.statusCode ?? "n/a"} switching_to=${secondaryProvider} reason=${reason}`
+        `[investigate failover] primary=${queryPrimary} status=${res.statusCode ?? "n/a"} switching_to=${querySecondary} reason=${reason}`
       );
-      failureMap.set(primaryProvider, {
-        provider: primaryProvider,
+      failureMap.set(queryPrimary, {
+        provider: queryPrimary,
         reason,
         statusCode: res.statusCode,
       });
@@ -866,22 +882,22 @@ export async function POST(req: NextRequest) {
     }
 
     // Attempt secondary provider
-    if (!currentSecondaryDead) {
+    if (!isSecondaryDead) {
       failoverTriggered = true;
-      const res = await executeProvider(secondaryProvider, query, apiKeys);
+      const res = await executeProvider(querySecondary, query, apiKeys);
       if (res.ok) {
-        creditsDelta[secondaryProvider] += 1;
+        creditsDelta[querySecondary] += 1;
         if (!usingByok) {
-          await incrementGlobalApiUsage(secondaryProvider, 1);
+          await incrementGlobalApiUsage(querySecondary, 1);
         }
-        providersThatSucceeded.add(secondaryProvider);
+        providersThatSucceeded.add(querySecondary);
         collectedDocs.push(...res.docs);
         queriesExecuted.push({
           id: query.id,
           label: query.label,
           queryString: query.queryString,
           googleSearchUrl: query.googleSearchUrl,
-          providerUsed: secondaryProvider,
+          providerUsed: querySecondary,
           resultCount: res.docs.length,
           creditsConsumed: 1,
           status: "ok",
@@ -889,11 +905,15 @@ export async function POST(req: NextRequest) {
         continue;
       }
 
-      currentSecondaryDead = true;
+      if (querySecondary === secondaryProvider) {
+        currentSecondaryDead = true;
+      } else {
+        currentPrimaryDead = true;
+      }
       const secReason =
-        res.error || `${providerLabel(secondaryProvider)} unavailable.`;
-      failureMap.set(secondaryProvider, {
-        provider: secondaryProvider,
+        res.error || `${providerLabel(querySecondary)} unavailable.`;
+      failureMap.set(querySecondary, {
+        provider: querySecondary,
         reason: secReason,
         statusCode: res.statusCode,
       });
@@ -1006,14 +1026,18 @@ export async function POST(req: NextRequest) {
   //   Tier 2:       Matches ALL Primary keywords (boosted for official/gov/primary-record domains)
   //   Tier 3:       Matches partial Primary or Secondary keywords
   const focusTerms = [entityA, entityB, ...primaryKeywords, ...secondaryKeywords];
+  const pdfPattern = /\.pdf($|\?|#)/i;
   const officialRecordPattern =
-    /\.(gov|gov\.in|nic\.in)\b|eci\.gov\.in|myneta\.info|indiankanoon\.org|usaspending\.gov|gazette|affidavit|tender|\.pdf($|\?)/i;
+    /\.(gov|gov\.in|nic\.in)\b|egazette\.gov\.in|sansad\.in|eci\.gov\.in|myneta\.info|indiankanoon\.org|usaspending\.gov/i;
+  const eduOrgPattern = /\.(edu|org)(\.[a-z]{2})?\b/i;
 
   const scoredDocs = uniqueDocs
     .map((doc) => {
       const hay = `${doc.title} ${doc.content}`.toLowerCase();
       const titleLower = doc.title.toLowerCase();
-      const isOfficial = officialRecordPattern.test(`${doc.url} ${doc.title}`);
+      const isPdf = pdfPattern.test(doc.url);
+      const isOfficial = officialRecordPattern.test(doc.url);
+      const isEduOrg = !isOfficial && eduOrgPattern.test(doc.url);
 
       const primaryMatched = primaryKeywords.filter((k) =>
         hay.includes(k.toLowerCase())
@@ -1034,17 +1058,19 @@ export async function POST(req: NextRequest) {
         score = 2000;
       }
 
-      // Bonus weights within each tier
+      // Bonus weights prioritizing actual paper trails, PDFs, gov/court/parliament, edu/org
       if (hay.includes(entityA.toLowerCase())) score += 80;
       if (hay.includes(entityB.toLowerCase())) score += 80;
-      if (isOfficial) score += tier === 2 ? 180 : 120;
+      if (isPdf) score += 260;
+      if (isOfficial) score += 220;
+      if (isEduOrg) score += 110;
       score += primaryMatched * 60;
       score += secondaryMatched * 25;
       if (primaryKeywords.some((k) => titleLower.includes(k.toLowerCase()))) {
         score += 40;
       }
 
-      return { doc, score, tier, primaryMatched, secondaryMatched, isOfficial };
+      return { doc, score, tier, primaryMatched, secondaryMatched, isOfficial: isOfficial || isPdf, isPdf, isEduOrg };
     })
     .sort((a, b) => b.score - a.score)
     .slice(0, MAX_DOCS_TO_GEMINI);
@@ -1084,7 +1110,7 @@ export async function POST(req: NextRequest) {
     "",
     `STRICT ANALYST PRIORITY RULES:`,
     `1. Analyze ONLY the ${formattedSources.length} retrieved source excerpts below. Every proofQuote MUST be copied verbatim from the provided source text.`,
-    `2. Prioritize records ranked Tier 1 and Tier 2 that explicitly match ALL Primary Keywords (especially official gov.in, nic.in, eci.gov.in, myneta.info, court orders, tenders, affidavits, gazettes, and PDFs).`,
+    `2. Strongly prioritize primary-source paper trails — PDFs, gov.in, nic.in, egazette.gov.in, sansad.in, eci.gov.in, myneta.info, indiankanoon.org, .gov, .edu, and .org documents — over mainstream news articles.`,
     `3. DROP or deprioritize generic news articles that only connect Entity A and Entity B without directly addressing the Primary Keywords.`,
     `4. Only include an intersection when Entity A and Entity B explicitly connect or co-occur in the same source text.`,
     "",

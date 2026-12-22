@@ -86,6 +86,7 @@ export interface ConstructedQuery {
   startDate?: string;       // YYYY-MM-DD
   endDate?: string;         // YYYY-MM-DD
   googleSearchUrl: string;
+  preferSerper?: boolean;   // Prefer raw Google (Serper) for operator-heavy paper-trail dorks
 }
 
 export interface ExecutedQueryLog {

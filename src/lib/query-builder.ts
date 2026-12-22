@@ -1,6 +1,7 @@
 import {
   OFFICIAL_EXTENDED_CLAUSE,
   OFFICIAL_PRIMARY_CLAUSE,
+  PAPER_TRAIL_MAINSTREAM_EXCLUSIONS,
 } from "./constants";
 import type { ConstructedQuery, DateWindow, SourceScope } from "./types";
 
@@ -236,28 +237,31 @@ export function buildInvestigationQueries(
     googleSearchUrl: buildGoogleSearchUrl(q1Google),
   };
 
-  // Query 2: Official / Government & Primary-Record Sweep (always pairs with strict Primary Keywords)
+  // Query 2: Dedicated Paper-Trail Dork Query (PDFs, gov.in, nic.in, egazette, court, parliament, edu)
+  // Excludes mainstream news aggregators and prefers Serper.dev (raw Google operator fidelity)
   const officialClause =
     input.sourceScope === "official"
       ? OFFICIAL_EXTENDED_CLAUSE
       : OFFICIAL_PRIMARY_CLAUSE;
+  const paperTrailExclusions = buildExclusionClause([
+    ...PAPER_TRAIL_MAINSTREAM_EXCLUSIONS,
+    ...input.excludedDomains,
+  ]);
   const q2Core = input.sourceScope === "open" ? strictCore : hybridCore;
-  const q2Base = `${q2Core} ${officialClause}`;
+  const q2Base = `${q2Core} ${officialClause} ${paperTrailExclusions}`.trim();
   const q2Google = appendDate(q2Base);
 
   const query2: ConstructedQuery = {
     id: "q-2",
-    label:
-      input.sourceScope === "open"
-        ? "Query 2 · Official & Primary Records (Hybrid)"
-        : "Query 2 · Official & PDF Sweep",
+    label: "Query 2 · Paper-Trail Dork (PDF & Official Records)",
     purpose:
-      "Targets gov.in, nic.in, eci.gov.in, myneta.info, court orders, tenders, affidavits, gazettes & PDFs matching Primary Keywords",
+      "Targets raw PDFs, gov.in, nic.in, egazette.gov.in, indiankanoon.org, sansad.in, gov & edu while excluding mainstream news",
     queryString: q2Google,
     tavilyQuery: q2Base,
     startDate: dateBounds.startDate,
     endDate: dateBounds.endDate,
     googleSearchUrl: buildGoogleSearchUrl(q2Google),
+    preferSerper: true,
   };
 
   if (input.maxQueries === 2) {
@@ -281,6 +285,7 @@ export function buildInvestigationQueries(
     startDate: dateBounds.startDate,
     endDate: dateBounds.endDate,
     googleSearchUrl: buildGoogleSearchUrl(q3Google),
+    preferSerper: true,
   };
 
   return [query1, query2, query3];

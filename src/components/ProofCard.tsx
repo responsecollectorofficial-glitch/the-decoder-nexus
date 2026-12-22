@@ -92,6 +92,12 @@ export function ProofCard({
     // Keep sourceTitle fallback
   }
 
+  const isPdfUrl = /\.pdf($|\?|#)/i.test(card.sourceUrl);
+  const isOfficialDomain =
+    /\.(gov|gov\.in|nic\.in|edu)\b|egazette\.gov\.in|sansad\.in|eci\.gov\.in|myneta\.info|indiankanoon\.org|usaspending\.gov/i.test(
+      card.sourceUrl
+    );
+
   return (
     <article className="print-card bg-surface border border-rule rounded-sm shadow-card hover:shadow-card-hover transition-shadow">
       {/* Top Meta Bar */}
@@ -104,6 +110,16 @@ export function ProofCard({
           >
             {card.sourceType}
           </span>
+          {isPdfUrl && (
+            <span className="inline-flex items-center px-2 py-0.5 text-[10px] font-mono font-semibold uppercase tracking-wider border rounded-sm bg-crimson-bg text-crimson border-crimson-border">
+              PDF
+            </span>
+          )}
+          {isOfficialDomain && (
+            <span className="inline-flex items-center px-2 py-0.5 text-[10px] font-mono font-semibold uppercase tracking-wider border rounded-sm bg-verified-bg text-verified border-verified-border">
+              OFFICIAL RECORD
+            </span>
+          )}
           <span
             className={`inline-flex items-center px-2 py-0.5 text-[11px] font-medium border rounded-sm ${getConnectionBadgeClass(
               card.connectionType
