@@ -826,92 +826,200 @@ export async function POST(req: NextRequest) {
   let failoverReason: string | undefined;
   const providersThatSucceeded = new Set<SearchProviderId>();
 
-  for (const query of queriesConstructed) {
-    // Strictly respect user's configured failover order (e.g., Tavily → Serper.dev by default)
-    // Only call Serper.dev first if failoverOrder is explicitly set to "serper-first"
-    if (!currentPrimaryDead) {
-      const res = await executeProvider(primaryProvider, query, apiKeys);
-      if (res.ok) {
-        creditsDelta[primaryProvider] += 1;
-        if (!usingByok) {
-          await incrementGlobalApiUsage(primaryProvider, 1);
-        }
-        providersThatSucceeded.add(primaryProvider);
-        collectedDocs.push(...res.docs);
-        queriesExecuted.push({
-          id: query.id,
-          label: query.label,
-          queryString: query.queryString,
-          googleSearchUrl: query.googleSearchUrl,
-          providerUsed: primaryProvider,
-          resultCount: res.docs.length,
-          creditsConsumed: 1,
-          status: "ok",
-        });
+  const isParallelDeepMode = maxQueries === 3 && body.mode !== "deeper";
+
+  if (isParallelDeepMode) {
+    // 3-Token (Deep) Mode: Run BOTH Tavily and Serper.dev simultaneously via Promise.allSettled()
+    const [tavilySettled, serperSettled] = await Promise.allSettled([
+      Promise.all(queriesConstructed.map((q) => executeProvider("tavily", q, apiKeys))),
+      Promise.all(queriesConstructed.map((q) => executeProvider("serper", q, apiKeys))),
+    ]);
+
+    const providerBatches: Array<{
+      provider: SearchProviderId;
+      settled: PromiseSettledResult<ProviderCallResult[]>;
+    }> = [
+      { provider: "tavily", settled: tavilySettled },
+      { provider: "serper", settled: serperSettled },
+    ];
+
+    let tavilyCallsMade = 0;
+    let serperCallsMade = 0;
+
+    for (const { provider, settled } of providerBatches) {
+      if (settled.status === "rejected") {
+        const reason = `${providerLabel(provider)} parallel execution failed.`;
+        console.warn(`[investigate parallel] provider=${provider} reason=${reason}`);
+        failureMap.set(provider, { provider, reason });
         continue;
       }
 
-      // Primary failed — record failure, log upstream error (no keys logged), and trigger failover
-      currentPrimaryDead = true;
-      const reason =
-        res.error || `${providerLabel(primaryProvider)} unavailable.`;
-      console.warn(
-        `[investigate failover] primary=${primaryProvider} status=${res.statusCode ?? "n/a"} switching_to=${secondaryProvider} reason=${reason}`
-      );
-      failureMap.set(primaryProvider, {
-        provider: primaryProvider,
-        reason,
-        statusCode: res.statusCode,
+      settled.value.forEach((res, idx) => {
+        const query = queriesConstructed[idx];
+        if (res.ok) {
+          creditsDelta[provider] += 1;
+          if (provider === "tavily") tavilyCallsMade += 1;
+          if (provider === "serper") serperCallsMade += 1;
+          providersThatSucceeded.add(provider);
+          collectedDocs.push(...res.docs);
+          queriesExecuted.push({
+            id: `${query.id}-${provider}`,
+            label: `${query.label} (${providerLabel(provider)})`,
+            queryString: query.queryString,
+            googleSearchUrl: query.googleSearchUrl,
+            providerUsed: provider,
+            resultCount: res.docs.length,
+            creditsConsumed: 1,
+            status: "ok",
+          });
+        } else {
+          const reason = res.error || `${providerLabel(provider)} unavailable.`;
+          console.warn(
+            `[investigate parallel] provider=${provider} status=${res.statusCode ?? "n/a"} query=${query.id} reason=${reason}`
+          );
+          if (!failureMap.has(provider)) {
+            failureMap.set(provider, {
+              provider,
+              reason,
+              statusCode: res.statusCode,
+            });
+          }
+          queriesExecuted.push({
+            id: `${query.id}-${provider}`,
+            label: `${query.label} (${providerLabel(provider)})`,
+            queryString: query.queryString,
+            googleSearchUrl: query.googleSearchUrl,
+            providerUsed: provider,
+            resultCount: 0,
+            creditsConsumed: 0,
+            status: "failed",
+            error: reason,
+          });
+        }
       });
-      failoverReason = reason;
     }
 
-    // Attempt secondary provider only as automatic fallback
-    if (!currentSecondaryDead) {
-      failoverTriggered = true;
-      const res = await executeProvider(secondaryProvider, query, apiKeys);
-      if (res.ok) {
-        creditsDelta[secondaryProvider] += 1;
-        if (!usingByok) {
-          await incrementGlobalApiUsage(secondaryProvider, 1);
+    // Increment both providers' actual usage counters accurately in Supabase
+    if (!usingByok) {
+      const updates: Promise<void>[] = [];
+      if (tavilyCallsMade > 0) {
+        updates.push(incrementGlobalApiUsage("tavily", tavilyCallsMade));
+      }
+      if (serperCallsMade > 0) {
+        updates.push(incrementGlobalApiUsage("serper", serperCallsMade));
+      }
+      if (updates.length > 0) {
+        await Promise.all(updates);
+      }
+    }
+  } else {
+    // 2-Token (Standard) Mode: Strictly respect user's configured failover order
+    // (Tavily → Serper.dev by default), calling secondary only if primary fails or returns empty
+    for (const query of queriesConstructed) {
+      let primaryReturnedEmpty = false;
+
+      if (!currentPrimaryDead) {
+        const res = await executeProvider(primaryProvider, query, apiKeys);
+        if (res.ok) {
+          creditsDelta[primaryProvider] += 1;
+          if (!usingByok) {
+            await incrementGlobalApiUsage(primaryProvider, 1);
+          }
+          providersThatSucceeded.add(primaryProvider);
+          if (res.docs.length > 0) {
+            collectedDocs.push(...res.docs);
+            queriesExecuted.push({
+              id: query.id,
+              label: query.label,
+              queryString: query.queryString,
+              googleSearchUrl: query.googleSearchUrl,
+              providerUsed: primaryProvider,
+              resultCount: res.docs.length,
+              creditsConsumed: 1,
+              status: "ok",
+            });
+            continue;
+          }
+          primaryReturnedEmpty = true;
+          failoverReason = `${providerLabel(primaryProvider)} returned 0 results; checked ${providerLabel(secondaryProvider)}.`;
+          queriesExecuted.push({
+            id: query.id,
+            label: query.label,
+            queryString: query.queryString,
+            googleSearchUrl: query.googleSearchUrl,
+            providerUsed: primaryProvider,
+            resultCount: 0,
+            creditsConsumed: 1,
+            status: "ok",
+          });
+        } else {
+          // Primary failed — record failure, log upstream error (no keys logged), and trigger failover
+          currentPrimaryDead = true;
+          const reason =
+            res.error || `${providerLabel(primaryProvider)} unavailable.`;
+          console.warn(
+            `[investigate failover] primary=${primaryProvider} status=${res.statusCode ?? "n/a"} switching_to=${secondaryProvider} reason=${reason}`
+          );
+          failureMap.set(primaryProvider, {
+            provider: primaryProvider,
+            reason,
+            statusCode: res.statusCode,
+          });
+          failoverReason = reason;
         }
-        providersThatSucceeded.add(secondaryProvider);
-        collectedDocs.push(...res.docs);
-        queriesExecuted.push({
-          id: query.id,
-          label: query.label,
-          queryString: query.queryString,
-          googleSearchUrl: query.googleSearchUrl,
-          providerUsed: secondaryProvider,
-          resultCount: res.docs.length,
-          creditsConsumed: 1,
-          status: "ok",
-        });
-        continue;
       }
 
-      currentSecondaryDead = true;
-      const secReason =
-        res.error || `${providerLabel(secondaryProvider)} unavailable.`;
-      failureMap.set(secondaryProvider, {
-        provider: secondaryProvider,
-        reason: secReason,
-        statusCode: res.statusCode,
+      // Attempt secondary provider only as automatic fallback (on failure or 0 results)
+      if (!currentSecondaryDead) {
+        failoverTriggered = true;
+        const res = await executeProvider(secondaryProvider, query, apiKeys);
+        if (res.ok) {
+          creditsDelta[secondaryProvider] += 1;
+          if (!usingByok) {
+            await incrementGlobalApiUsage(secondaryProvider, 1);
+          }
+          providersThatSucceeded.add(secondaryProvider);
+          collectedDocs.push(...res.docs);
+          queriesExecuted.push({
+            id: primaryReturnedEmpty ? `${query.id}-fallback` : query.id,
+            label: primaryReturnedEmpty
+              ? `${query.label} (${providerLabel(secondaryProvider)} Fallback)`
+              : query.label,
+            queryString: query.queryString,
+            googleSearchUrl: query.googleSearchUrl,
+            providerUsed: secondaryProvider,
+            resultCount: res.docs.length,
+            creditsConsumed: 1,
+            status: "ok",
+          });
+          continue;
+        }
+
+        currentSecondaryDead = true;
+        const secReason =
+          res.error || `${providerLabel(secondaryProvider)} unavailable.`;
+        failureMap.set(secondaryProvider, {
+          provider: secondaryProvider,
+          reason: secReason,
+          statusCode: res.statusCode,
+        });
+      }
+
+      if (primaryReturnedEmpty) continue;
+
+      // Both providers failed for this query
+      queriesExecuted.push({
+        id: query.id,
+        label: query.label,
+        queryString: query.queryString,
+        googleSearchUrl: query.googleSearchUrl,
+        providerUsed: "none",
+        resultCount: 0,
+        creditsConsumed: 0,
+        status: "failed",
+        error: "Both search providers unavailable or exhausted.",
       });
     }
-
-    // Both providers failed for this query
-    queriesExecuted.push({
-      id: query.id,
-      label: query.label,
-      queryString: query.queryString,
-      googleSearchUrl: query.googleSearchUrl,
-      providerUsed: "none",
-      resultCount: 0,
-      creditsConsumed: 0,
-      status: "failed",
-      error: "Both search providers unavailable or exhausted.",
-    });
   }
 
   const providerErrors = Array.from(failureMap.values());
