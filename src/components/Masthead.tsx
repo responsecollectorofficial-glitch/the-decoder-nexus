@@ -243,9 +243,17 @@ export function Masthead({
           }`}
         >
           <div>
-            <h1 className="font-serif text-[28px] sm:text-[34px] leading-tight font-semibold tracking-tight text-ink">
-              {BRAND.name}
-            </h1>
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h1 className="font-serif text-[28px] sm:text-[34px] leading-tight font-semibold tracking-tight text-ink">
+                {BRAND.name}
+              </h1>
+              <span
+                title="Early-access release — features and search depth are actively being upgraded."
+                className="inline-flex items-center px-2 py-0.5 text-[10px] font-mono font-semibold uppercase tracking-[0.14em] text-navy bg-navy-soft border border-rule-strong rounded-full cursor-help select-none"
+              >
+                BETA
+              </span>
+            </div>
             <p className="mt-1 text-[13px] sm:text-[14px] font-medium text-ink-muted tracking-[0.01em]">
               {BRAND.subtitle}
             </p>
