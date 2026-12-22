@@ -10,7 +10,9 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   const usage = await getGlobalApiUsage();
+  const status = usage.dbError ? 500 : 200;
   return NextResponse.json(usage, {
+    status,
     headers: {
       "Cache-Control": "no-store, max-age=0",
     },

@@ -5,6 +5,8 @@ export type UsageProvider = "gemini" | "tavily" | "serper";
 
 export interface GlobalUsagePayload {
   configured: boolean;
+  dbError?: string;
+  tavilyLiveError?: string;
   tavily: {
     used: number;
     cap: number;
@@ -106,6 +108,7 @@ export async function resetGlobalApiUsage(
 async function fetchTavilyLiveUsage(): Promise<{
   usage?: number;
   limit?: number | null;
+  error?: string;
 }> {
   const apiKey = process.env.TAVILY_API_KEY?.trim() ?? "";
   if (!apiKey) return {};
@@ -119,7 +122,11 @@ async function fetchTavilyLiveUsage(): Promise<{
       signal: controller.signal,
       cache: "no-store",
     });
-    if (!res.ok) return {};
+    if (!res.ok) {
+      const msg = `Tavily /usage returned HTTP ${res.status}`;
+      console.warn(`[api/usage] ${msg}`);
+      return { error: msg };
+    }
     const data = (await res.json().catch(() => ({}))) as {
       key?: { usage?: number; limit?: number | null };
       account?: { plan_usage?: number; plan_limit?: number | null };
@@ -145,8 +152,13 @@ async function fetchTavilyLiveUsage(): Promise<{
           ? data.key.limit
           : undefined;
     return { usage, limit };
-  } catch {
-    return {};
+  } catch (err) {
+    const msg =
+      err instanceof Error && err.name === "AbortError"
+        ? "Tavily /usage request timed out."
+        : "Tavily /usage network error.";
+    console.warn(`[api/usage] ${msg}`);
+    return { error: msg };
   } finally {
     clearTimeout(timer);
   }
@@ -178,9 +190,13 @@ export async function getGlobalApiUsage(): Promise<GlobalUsagePayload> {
     fetchTavilyLiveUsage(),
   ]);
 
-  if (Array.isArray(dbResult.data)) {
+  if (dbResult.error) {
+    console.error(`[api/usage] Supabase api_usage read error: ${dbResult.error.message}`);
+    payload.dbError = dbResult.error.message;
+  } else if (Array.isArray(dbResult.data)) {
     for (const row of dbResult.data) {
       const count = Math.max(0, Number(row.used_count ?? 0));
+      if (!Number.isFinite(count)) continue;
       if (row.provider === "tavily" && row.period_key === tavilyKey) {
         payload.tavily.used = count;
       } else if (row.provider === "serper" && row.period_key === serperKey) {
@@ -191,6 +207,9 @@ export async function getGlobalApiUsage(): Promise<GlobalUsagePayload> {
     }
   }
 
+  if (tavilyLive.error) {
+    payload.tavilyLiveError = tavilyLive.error;
+  }
   if (typeof tavilyLive.usage === "number") {
     payload.tavily.liveAccountUsage = tavilyLive.usage;
     payload.tavily.liveAccountLimit = tavilyLive.limit;

@@ -68,6 +68,8 @@ export function SettingsView({
 
   interface LiveGlobalUsage {
     configured: boolean;
+    dbError?: string;
+    tavilyLiveError?: string;
     tavily: {
       used: number;
       cap: number;
@@ -82,22 +84,84 @@ export function SettingsView({
 
   const [globalUsage, setGlobalUsage] = useState<LiveGlobalUsage | null>(null);
   const [usageLoading, setUsageLoading] = useState(false);
+  const [usageError, setUsageError] = useState<string | null>(null);
 
   const fetchGlobalUsage = useCallback(async () => {
     if (!isAdmin) return;
     setUsageLoading(true);
+    setUsageError(null);
     try {
-      const res = await fetch("/api/usage", { cache: "no-store" });
-      if (res.ok) {
-        const data = (await res.json()) as LiveGlobalUsage;
-        setGlobalUsage(data);
+      const res = await fetch(`/api/usage?t=${Date.now()}`, {
+        cache: "no-store",
+      });
+      const data = (await res.json().catch(() => null)) as LiveGlobalUsage | null;
+      if (!res.ok || !data) {
+        setUsageError(
+          data?.dbError
+            ? `Supabase api_usage error: ${data.dbError}`
+            : `Unable to refresh live usage (HTTP ${res.status}). Keeping last shown values.`
+        );
+        return;
       }
+
+      if (data.dbError) {
+        setUsageError(`Supabase api_usage error: ${data.dbError}`);
+        return;
+      }
+
+      if (data.tavilyLiveError) {
+        setUsageError(data.tavilyLiveError);
+      }
+
+      // Only overwrite counts when valid numeric values are returned
+      setGlobalUsage((prev) => ({
+        configured: data.configured,
+        updatedAt: data.updatedAt,
+        tavily: {
+          used:
+            typeof data.tavily?.used === "number" && Number.isFinite(data.tavily.used)
+              ? data.tavily.used
+              : (prev?.tavily.used ?? 0),
+          cap:
+            typeof data.tavily?.cap === "number" && Number.isFinite(data.tavily.cap)
+              ? data.tavily.cap
+              : (prev?.tavily.cap ?? settings.quotas.tavilyCap),
+          periodKey: data.tavily?.periodKey || prev?.tavily.periodKey || "",
+          liveAccountUsage:
+            typeof data.tavily?.liveAccountUsage === "number" &&
+            Number.isFinite(data.tavily.liveAccountUsage)
+              ? data.tavily.liveAccountUsage
+              : prev?.tavily.liveAccountUsage,
+          liveAccountLimit:
+            data.tavily?.liveAccountLimit !== undefined
+              ? data.tavily.liveAccountLimit
+              : prev?.tavily.liveAccountLimit,
+        },
+        serper: {
+          used:
+            typeof data.serper?.used === "number" && Number.isFinite(data.serper.used)
+              ? data.serper.used
+              : (prev?.serper.used ?? 0),
+          cap:
+            typeof data.serper?.cap === "number" && Number.isFinite(data.serper.cap)
+              ? data.serper.cap
+              : (prev?.serper.cap ?? settings.quotas.serperCap),
+          periodKey: data.serper?.periodKey || prev?.serper.periodKey || "total",
+        },
+        gemini: {
+          used:
+            typeof data.gemini?.used === "number" && Number.isFinite(data.gemini.used)
+              ? data.gemini.used
+              : (prev?.gemini.used ?? 0),
+          periodKey: data.gemini?.periodKey || prev?.gemini.periodKey || "",
+        },
+      }));
     } catch {
-      // Ignore transient refresh failure
+      setUsageError("Network error while refreshing live usage. Keeping last shown values.");
     } finally {
       setUsageLoading(false);
     }
-  }, [isAdmin]);
+  }, [isAdmin, settings.quotas.serperCap, settings.quotas.tavilyCap]);
 
   useEffect(() => {
     if (isAdmin) {
@@ -512,6 +576,14 @@ export function SettingsView({
         </div>
 
         <div className="p-5 space-y-5">
+          {isAdmin && usageError && (
+            <p
+              role="alert"
+              className="text-xs text-crimson bg-crimson-bg border border-crimson-border rounded-sm px-3 py-2"
+            >
+              {usageError}
+            </p>
+          )}
           {/* Tavily Meter */}
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
