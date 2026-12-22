@@ -183,7 +183,7 @@ export function SettingsView({
       label: "Gemini API Key",
       roleBadge: "Required · Fact Extraction",
       placeholder: "AIzaSy...",
-      helper: "Powers strict verbatim Proof Card extraction via gemini-2.5-flash. Key test uses 0 tokens.",
+      helper: "Powers strict verbatim Proof Card extraction via gemini-3-flash-preview. Key test uses 0 tokens.",
     },
     {
       provider: "tavily",
@@ -491,7 +491,7 @@ export function SettingsView({
           <div className="pt-3 border-t border-rule flex flex-wrap items-center justify-between gap-2 text-xs">
             <div>
               <span className="font-semibold text-ink">
-                Gemini 2.5 Flash Extraction Runs
+                Gemini 3 Flash Extraction Runs
               </span>
               <p className="text-[10px] font-mono text-ink-subtle">
                 Last reset:{" "}

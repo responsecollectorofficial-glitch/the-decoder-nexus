@@ -53,7 +53,7 @@ export async function POST(req: NextRequest) {
     if (provider === "gemini") {
       // Metadata check — burns zero generation tokens
       const res = await fetchWithTimeout(
-        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash",
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview",
         {
           method: "GET",
           headers: {
@@ -67,7 +67,7 @@ export async function POST(req: NextRequest) {
           ok: true,
           provider,
           statusCode: res.status,
-          message: "Gemini 2.5 Flash key verified (0 tokens used).",
+          message: "Gemini 3 Flash key verified (0 tokens used).",
         });
       }
 

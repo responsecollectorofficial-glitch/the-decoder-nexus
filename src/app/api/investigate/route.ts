@@ -898,24 +898,6 @@ export async function POST(req: NextRequest) {
     });
   }
 
-  // Deduct weekly tokens ONLY when live search actually succeeded for a non-BYOK code user
-  if (tokenRowId && serverSupabase) {
-    await serverSupabase
-      .from("access_codes")
-      .update({
-        tokens_used: pendingUsedAfterDeduction,
-        quota_reset_at: pendingResetAt,
-      })
-      .eq("id", tokenRowId);
-
-    tokenBalance = {
-      tokensUsed: pendingUsedAfterDeduction,
-      tokensLimit: WEEKLY_TOKEN_LIMIT,
-      tokensRemaining: Math.max(0, WEEKLY_TOKEN_LIMIT - pendingUsedAfterDeduction),
-      quotaResetAt: pendingResetAt,
-    };
-  }
-
   // Deduplicate documents by canonical URL
   const dedupedMap = new Map<string, NormalizedSearchDoc>();
   for (const doc of collectedDocs) {
@@ -1028,7 +1010,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const geminiRes = await fetchWithTimeout(
-      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent",
       {
         method: "POST",
         headers: {
@@ -1058,7 +1040,7 @@ export async function POST(req: NextRequest) {
       const errText = await geminiRes.text().catch(() => "");
       return NextResponse.json<InvestigateResponse>({
         status: "GEMINI_ERROR",
-        message: classifyHttpError(geminiRes.status, errText, "Gemini 2.5 Flash"),
+        message: classifyHttpError(geminiRes.status, errText, "Gemini 3 Flash"),
         providerUsed,
         failoverTriggered,
         failoverReason,
@@ -1128,8 +1110,28 @@ export async function POST(req: NextRequest) {
         intersections: [],
         refinementSuggestions: [],
         creditsDelta,
+        tokenBalance,
+        usedByok: usingByok,
         executedAt: new Date().toISOString(),
       });
+    }
+
+    // Deduct weekly tokens ONLY after both search AND Gemini extraction succeed cleanly
+    if (tokenRowId && serverSupabase) {
+      await serverSupabase
+        .from("access_codes")
+        .update({
+          tokens_used: pendingUsedAfterDeduction,
+          quota_reset_at: pendingResetAt,
+        })
+        .eq("id", tokenRowId);
+
+      tokenBalance = {
+        tokensUsed: pendingUsedAfterDeduction,
+        tokensLimit: WEEKLY_TOKEN_LIMIT,
+        tokensRemaining: Math.max(0, WEEKLY_TOKEN_LIMIT - pendingUsedAfterDeduction),
+        quotaResetAt: pendingResetAt,
+      };
     }
 
     return NextResponse.json<InvestigateResponse>({
