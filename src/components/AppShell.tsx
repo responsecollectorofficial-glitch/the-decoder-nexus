@@ -40,6 +40,7 @@ import type {
   InvestigateResponse,
   ProofIntersection,
   SavedProofCard,
+  ServerKeyStatus,
   TabId,
   TokenBalanceInfo,
 } from "@/lib/types";
@@ -60,6 +61,7 @@ export function AppShell() {
   const [folders, setFolders] = useState<CaseFolder[]>([createDefaultFolder()]);
   const [savedCards, setSavedCards] = useState<SavedProofCard[]>([]);
   const [tokenBalance, setTokenBalance] = useState<TokenBalanceInfo | null>(null);
+  const [serverKeyStatus, setServerKeyStatus] = useState<ServerKeyStatus | null>(null);
   const [adminSyncLoading, setAdminSyncLoading] = useState(false);
   const [adminSyncError, setAdminSyncError] = useState<string | null>(null);
 
@@ -163,6 +165,25 @@ export function AppShell() {
     } else {
       loadLocalBoard();
     }
+
+    // Fetch boolean-only server env key status (never exposes key values)
+    void fetch("/api/status", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (
+          data &&
+          typeof data.gemini === "boolean" &&
+          typeof data.tavily === "boolean" &&
+          typeof data.serper === "boolean"
+        ) {
+          setServerKeyStatus(data as ServerKeyStatus);
+        } else {
+          setServerKeyStatus({ gemini: false, tavily: false, serper: false });
+        }
+      })
+      .catch(() => {
+        setServerKeyStatus({ gemini: false, tavily: false, serper: false });
+      });
   }, [loadAdminBoard, loadLocalBoard, verifyCodeSessionStillActive]);
 
   const handleAuthenticated = useCallback(
@@ -531,6 +552,7 @@ export function AppShell() {
         activeTab={activeTab}
         onSelectTab={handleSelectTab}
         settings={settings}
+        serverKeyStatus={serverKeyStatus}
         savedCount={savedCards.length}
         lastFailoverActive={lastFailoverActive}
         lastProviderUsed={lastProviderUsed}
@@ -599,6 +621,7 @@ export function AppShell() {
           <SettingsView
             isAdmin={isAdmin}
             settings={settings}
+            serverKeyStatus={serverKeyStatus}
             onUpdateSettings={updateSettings}
             onApplyCredits={handleApplyCredits}
             onResetQuota={handleResetQuota}

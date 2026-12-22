@@ -184,6 +184,12 @@ export interface KeyTestResponse {
   statusCode?: number;
 }
 
+export interface ServerKeyStatus {
+  gemini: boolean;
+  tavily: boolean;
+  serper: boolean;
+}
+
 export type AuthRole = "admin" | "code";
 
 export interface AuthSession {

@@ -16,13 +16,19 @@ import {
 } from "lucide-react";
 import { DEFAULT_EXCLUDED_DOMAINS } from "@/lib/constants";
 import { normalizeDomain } from "@/lib/query-builder";
-import type { AppSettings, FailoverOrder, KeyTestResponse } from "@/lib/types";
+import type {
+  AppSettings,
+  FailoverOrder,
+  KeyTestResponse,
+  ServerKeyStatus,
+} from "@/lib/types";
 import { AccessCodesManager } from "./AccessCodesManager";
 import { ApiKeyQuickGuide } from "./ByokPanel";
 
 interface SettingsViewProps {
   isAdmin?: boolean;
   settings: AppSettings;
+  serverKeyStatus?: ServerKeyStatus | null;
   onUpdateSettings: (next: AppSettings) => void;
   onApplyCredits: (delta: { tavily: number; serper: number; gemini: number }) => void;
   onResetQuota: (provider: "tavily" | "serper" | "gemini") => void;
@@ -38,6 +44,7 @@ interface KeyStatus {
 export function SettingsView({
   isAdmin = true,
   settings,
+  serverKeyStatus = null,
   onUpdateSettings,
   onApplyCredits,
   onResetQuota,
@@ -249,16 +256,25 @@ export function SettingsView({
             const state = testState[cfg.provider];
             const isVisible = visibleKeys[cfg.field];
             const value = settings.apiKeys[cfg.field];
+            const serverActive = Boolean(serverKeyStatus?.[cfg.provider]);
 
             return (
               <div key={cfg.provider} className="p-5 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label
-                    htmlFor={cfg.field}
-                    className="text-sm font-semibold text-ink"
-                  >
-                    {cfg.label}
-                  </label>
+                  <div className="flex items-center gap-2">
+                    <label
+                      htmlFor={cfg.field}
+                      className="text-sm font-semibold text-ink"
+                    >
+                      {cfg.label}
+                    </label>
+                    {serverActive && (
+                      <span className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider px-2 py-0.5 bg-verified-bg text-verified border border-verified-border rounded-sm">
+                        <CheckCircle2 className="w-3 h-3" />
+                        Server Env Active
+                      </span>
+                    )}
+                  </div>
                   <span className="font-mono text-[10px] uppercase tracking-wider px-2 py-0.5 bg-paper border border-rule rounded-sm text-ink-muted">
                     {cfg.roleBadge}
                   </span>

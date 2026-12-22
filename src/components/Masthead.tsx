@@ -10,12 +10,19 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { BRAND } from "@/lib/constants";
-import type { AppSettings, AuthSession, TabId, TokenBalanceInfo } from "@/lib/types";
+import type {
+  AppSettings,
+  AuthSession,
+  ServerKeyStatus,
+  TabId,
+  TokenBalanceInfo,
+} from "@/lib/types";
 
 interface MastheadProps {
   activeTab: TabId;
   onSelectTab: (tab: TabId) => void;
   settings: AppSettings;
+  serverKeyStatus: ServerKeyStatus | null;
   savedCount: number;
   lastFailoverActive: boolean;
   lastProviderUsed: "tavily" | "serper" | "mixed" | "none" | null;
@@ -33,12 +40,28 @@ interface StatusPillInfo {
 
 function deriveStatusPill(
   settings: AppSettings,
+  serverKeyStatus: ServerKeyStatus | null,
   lastFailoverActive: boolean,
   lastProviderUsed: MastheadProps["lastProviderUsed"]
 ): StatusPillInfo {
-  const hasGemini = Boolean(settings.apiKeys.geminiKey.trim());
-  const hasTavily = Boolean(settings.apiKeys.tavilyKey.trim());
-  const hasSerper = Boolean(settings.apiKeys.serperKey.trim());
+  const hasGemini = Boolean(
+    settings.apiKeys.geminiKey.trim() || serverKeyStatus?.gemini
+  );
+  const hasTavily = Boolean(
+    settings.apiKeys.tavilyKey.trim() || serverKeyStatus?.tavily
+  );
+  const hasSerper = Boolean(
+    settings.apiKeys.serperKey.trim() || serverKeyStatus?.serper
+  );
+
+  // While /api/status is still loading on initial mount, don't flash "Keys Needed"
+  if (!serverKeyStatus && !hasGemini && !hasTavily && !hasSerper) {
+    return {
+      label: "Checking Status…",
+      tone: "ready",
+      title: "Checking server environment key configuration.",
+    };
+  }
 
   if (!hasGemini && !hasTavily && !hasSerper) {
     return {
@@ -141,6 +164,7 @@ export function Masthead({
   activeTab,
   onSelectTab,
   settings,
+  serverKeyStatus,
   savedCount,
   lastFailoverActive,
   lastProviderUsed,
@@ -149,7 +173,12 @@ export function Masthead({
   tokenBalance,
   onLogout,
 }: MastheadProps) {
-  const pill = deriveStatusPill(settings, lastFailoverActive, lastProviderUsed);
+  const pill = deriveStatusPill(
+    settings,
+    serverKeyStatus,
+    lastFailoverActive,
+    lastProviderUsed
+  );
   const isAdmin = authSession?.role === "admin";
   const isAuthenticated = Boolean(authSession);
   const canViewQuotas = isAdmin || hasFullByok;
