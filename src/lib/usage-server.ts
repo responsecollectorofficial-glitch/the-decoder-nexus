@@ -124,12 +124,27 @@ async function fetchTavilyLiveUsage(): Promise<{
       key?: { usage?: number; limit?: number | null };
       account?: { plan_usage?: number; plan_limit?: number | null };
     };
-    const usage = data.key?.usage ?? data.account?.plan_usage;
-    const limit = data.key?.limit ?? data.account?.plan_limit;
-    return {
-      usage: typeof usage === "number" ? usage : undefined,
-      limit: typeof limit === "number" || limit === null ? limit : undefined,
-    };
+    const keyUsage =
+      typeof data.key?.usage === "number" && Number.isFinite(data.key.usage)
+        ? data.key.usage
+        : undefined;
+    const planUsage =
+      typeof data.account?.plan_usage === "number" &&
+      Number.isFinite(data.account.plan_usage)
+        ? data.account.plan_usage
+        : undefined;
+    // Prefer whichever non-zero account/key count is higher so a 0 sub-field never masks real usage
+    const usage =
+      planUsage !== undefined && keyUsage !== undefined
+        ? Math.max(planUsage, keyUsage)
+        : (planUsage ?? keyUsage);
+    const limit =
+      typeof data.account?.plan_limit === "number"
+        ? data.account.plan_limit
+        : typeof data.key?.limit === "number"
+          ? data.key.limit
+          : undefined;
+    return { usage, limit };
   } catch {
     return {};
   } finally {

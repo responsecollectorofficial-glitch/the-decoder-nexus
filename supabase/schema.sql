@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS public.admin_account (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- 2. 6-Digit Access Codes (with 5-token weekly currency)
+-- 2. 6-Digit Access Codes (with 5-token weekly currency & permanent 2T/3T counters)
 CREATE TABLE IF NOT EXISTS public.access_codes (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   code CHAR(6) NOT NULL UNIQUE CHECK (code ~ '^[0-9]{6}$'),
@@ -26,13 +26,21 @@ CREATE TABLE IF NOT EXISTS public.access_codes (
   is_active BOOLEAN NOT NULL DEFAULT TRUE,
   tokens_used INTEGER NOT NULL DEFAULT 0,
   quota_reset_at TIMESTAMPTZ NULL,
+  weekly_2_token_queries INTEGER NOT NULL DEFAULT 0,
+  weekly_3_token_queries INTEGER NOT NULL DEFAULT 0,
+  total_2_token_queries INTEGER NOT NULL DEFAULT 0,
+  total_3_token_queries INTEGER NOT NULL DEFAULT 0,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 -- Migration helper for existing databases:
 ALTER TABLE public.access_codes
   ADD COLUMN IF NOT EXISTS tokens_used INTEGER NOT NULL DEFAULT 0,
-  ADD COLUMN IF NOT EXISTS quota_reset_at TIMESTAMPTZ NULL;
+  ADD COLUMN IF NOT EXISTS quota_reset_at TIMESTAMPTZ NULL,
+  ADD COLUMN IF NOT EXISTS weekly_2_token_queries INTEGER NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS weekly_3_token_queries INTEGER NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS total_2_token_queries INTEGER NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS total_3_token_queries INTEGER NOT NULL DEFAULT 0;
 
 CREATE INDEX IF NOT EXISTS idx_access_codes_code ON public.access_codes (code);
 

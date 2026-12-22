@@ -219,7 +219,10 @@ export function SettingsView({
   };
 
   const tavilyUsed = isAdmin
-    ? (globalUsage?.tavily.liveAccountUsage ?? globalUsage?.tavily.used ?? 0)
+    ? Math.max(
+        globalUsage?.tavily.liveAccountUsage ?? 0,
+        globalUsage?.tavily.used ?? 0
+      )
     : settings.quotas.tavilyUsed;
   const tavilyCap = isAdmin
     ? (globalUsage?.tavily.liveAccountLimit ?? globalUsage?.tavily.cap ?? settings.quotas.tavilyCap)

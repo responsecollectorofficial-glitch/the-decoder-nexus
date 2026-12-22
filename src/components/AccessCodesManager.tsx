@@ -277,6 +277,7 @@ export function AccessCodesManager() {
                     <th className="px-4 py-2.5 font-semibold">Label</th>
                     <th className="px-4 py-2.5 font-semibold">Status</th>
                     <th className="px-4 py-2.5 font-semibold">Weekly Tokens</th>
+                    <th className="px-4 py-2.5 font-semibold">Query Breakdown (2T / 3T)</th>
                     <th className="px-4 py-2.5 font-semibold">Created Date</th>
                     <th className="px-4 py-2.5 font-semibold text-right">
                       Actions
@@ -332,6 +333,16 @@ export function AccessCodesManager() {
                               })}
                             </span>
                           )}
+                        </td>
+                        <td className="px-4 py-3 font-mono text-[11px] whitespace-nowrap">
+                          <span className="block text-ink font-medium">
+                            W: {item.weekly_2_token_queries ?? 0} (2T) |{" "}
+                            {item.weekly_3_token_queries ?? 0} (3T)
+                          </span>
+                          <span className="block text-[10px] text-ink-subtle">
+                            Total: {item.total_2_token_queries ?? 0} (2T) |{" "}
+                            {item.total_3_token_queries ?? 0} (3T)
+                          </span>
                         </td>
                         <td className="px-4 py-3 font-mono text-[11px] text-ink-muted whitespace-nowrap">
                           {new Date(item.created_at).toLocaleDateString("en-IN", {

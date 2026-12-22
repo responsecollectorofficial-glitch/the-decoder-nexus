@@ -605,6 +605,10 @@ export async function POST(req: NextRequest) {
   let tokenRowId: string | null = null;
   let pendingUsedAfterDeduction = 0;
   let pendingResetAt: string | null = null;
+  let pendingWeekly2T = 0;
+  let pendingWeekly3T = 0;
+  let pendingTotal2T = 0;
+  let pendingTotal3T = 0;
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() ?? "";
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() ?? "";
@@ -664,7 +668,9 @@ export async function POST(req: NextRequest) {
 
     const { data: codeRow, error: codeErr } = await serverSupabase
       .from("access_codes")
-      .select("id, code, is_active, tokens_used, quota_reset_at")
+      .select(
+        "id, code, is_active, tokens_used, quota_reset_at, weekly_2_token_queries, weekly_3_token_queries, total_2_token_queries, total_3_token_queries"
+      )
       .eq("code", accessCode)
       .maybeSingle();
 
@@ -721,13 +727,27 @@ export async function POST(req: NextRequest) {
     const effectiveUsed = isExpired
       ? 0
       : Math.max(0, Number(codeRow.tokens_used ?? 0));
+    const effectiveWeekly2T = isExpired
+      ? 0
+      : Math.max(0, Number(codeRow.weekly_2_token_queries ?? 0));
+    const effectiveWeekly3T = isExpired
+      ? 0
+      : Math.max(0, Number(codeRow.weekly_3_token_queries ?? 0));
+    const currentTotal2T = Math.max(0, Number(codeRow.total_2_token_queries ?? 0));
+    const currentTotal3T = Math.max(0, Number(codeRow.total_3_token_queries ?? 0));
     const effectiveResetAt = isExpired ? null : rawResetAt;
     const remaining = Math.max(0, WEEKLY_TOKEN_LIMIT - effectiveUsed);
 
     if (isExpired) {
+      // Reset ONLY weekly fields; permanent total_* counters are never reset
       await serverSupabase
         .from("access_codes")
-        .update({ tokens_used: 0, quota_reset_at: null })
+        .update({
+          tokens_used: 0,
+          weekly_2_token_queries: 0,
+          weekly_3_token_queries: 0,
+          quota_reset_at: null,
+        })
         .eq("id", codeRow.id);
     }
 
@@ -763,6 +783,10 @@ export async function POST(req: NextRequest) {
 
     tokenRowId = String(codeRow.id);
     pendingUsedAfterDeduction = effectiveUsed + tokenCost;
+    pendingWeekly2T = effectiveWeekly2T + (tokenCost === 2 ? 1 : 0);
+    pendingWeekly3T = effectiveWeekly3T + (tokenCost === 3 ? 1 : 0);
+    pendingTotal2T = currentTotal2T + (tokenCost === 2 ? 1 : 0);
+    pendingTotal3T = currentTotal3T + (tokenCost === 3 ? 1 : 0);
     pendingResetAt =
       effectiveResetAt ??
       new Date(
@@ -826,10 +850,13 @@ export async function POST(req: NextRequest) {
         continue;
       }
 
-      // Primary failed — record failure and trigger failover
+      // Primary failed — record failure, log upstream error (no keys logged), and trigger failover
       currentPrimaryDead = true;
       const reason =
         res.error || `${providerLabel(primaryProvider)} unavailable.`;
+      console.warn(
+        `[investigate failover] primary=${primaryProvider} status=${res.statusCode ?? "n/a"} switching_to=${secondaryProvider} reason=${reason}`
+      );
       failureMap.set(primaryProvider, {
         provider: primaryProvider,
         reason,
@@ -1175,13 +1202,18 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // Deduct weekly tokens ONLY after both search AND Gemini extraction succeed cleanly
+    // Deduct weekly tokens AND increment weekly + permanent 2T/3T query counters
+    // ONLY after both search AND Gemini extraction succeed cleanly.
     if (tokenRowId && serverSupabase) {
       await serverSupabase
         .from("access_codes")
         .update({
           tokens_used: pendingUsedAfterDeduction,
           quota_reset_at: pendingResetAt,
+          weekly_2_token_queries: pendingWeekly2T,
+          weekly_3_token_queries: pendingWeekly3T,
+          total_2_token_queries: pendingTotal2T,
+          total_3_token_queries: pendingTotal3T,
         })
         .eq("id", tokenRowId);
 

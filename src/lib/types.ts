@@ -209,6 +209,10 @@ export interface AccessCodeRecord {
   is_active: boolean;
   tokens_used: number;
   quota_reset_at: string | null;
+  weekly_2_token_queries?: number;
+  weekly_3_token_queries?: number;
+  total_2_token_queries?: number;
+  total_3_token_queries?: number;
   created_at: string;
 }
 

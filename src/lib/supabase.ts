@@ -232,7 +232,9 @@ export async function validateAccessCode(
 
   const { data, error } = await client
     .from("access_codes")
-    .select("id, code, label, is_active, tokens_used, quota_reset_at, created_at")
+    .select(
+      "id, code, label, is_active, tokens_used, quota_reset_at, weekly_2_token_queries, weekly_3_token_queries, total_2_token_queries, total_3_token_queries, created_at"
+    )
     .eq("code", normalized)
     .maybeSingle();
 
@@ -249,16 +251,23 @@ export async function validateAccessCode(
   }
 
   const rec = data as AccessCodeRecord;
-  // Auto-reset expired weekly counter in Supabase on read
+  // Auto-reset expired weekly fields ONLY (permanent total_* counters are never reset)
   if (
     rec.quota_reset_at &&
     Date.now() >= new Date(rec.quota_reset_at).getTime()
   ) {
     await client
       .from("access_codes")
-      .update({ tokens_used: 0, quota_reset_at: null })
+      .update({
+        tokens_used: 0,
+        weekly_2_token_queries: 0,
+        weekly_3_token_queries: 0,
+        quota_reset_at: null,
+      })
       .eq("id", rec.id);
     rec.tokens_used = 0;
+    rec.weekly_2_token_queries = 0;
+    rec.weekly_3_token_queries = 0;
     rec.quota_reset_at = null;
   }
 
@@ -276,7 +285,9 @@ export async function listAccessCodes(): Promise<{
 
   const { data, error } = await client
     .from("access_codes")
-    .select("id, code, label, is_active, tokens_used, quota_reset_at, created_at")
+    .select(
+      "id, code, label, is_active, tokens_used, quota_reset_at, weekly_2_token_queries, weekly_3_token_queries, total_2_token_queries, total_3_token_queries, created_at"
+    )
     .order("created_at", { ascending: false });
 
   if (error) {
@@ -311,8 +322,14 @@ export async function createAccessCode(
       is_active: true,
       tokens_used: 0,
       quota_reset_at: null,
+      weekly_2_token_queries: 0,
+      weekly_3_token_queries: 0,
+      total_2_token_queries: 0,
+      total_3_token_queries: 0,
     })
-    .select("id, code, label, is_active, tokens_used, quota_reset_at, created_at")
+    .select(
+      "id, code, label, is_active, tokens_used, quota_reset_at, weekly_2_token_queries, weekly_3_token_queries, total_2_token_queries, total_3_token_queries, created_at"
+    )
     .single();
 
   if (error) {
