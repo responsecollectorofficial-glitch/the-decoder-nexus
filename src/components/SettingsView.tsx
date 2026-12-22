@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   ArrowRightLeft,
   CheckCircle2,
@@ -9,6 +9,7 @@ import {
   Loader2,
   Lock,
   Plus,
+  RefreshCw,
   RotateCcw,
   ShieldAlert,
   Trash2,
@@ -64,6 +65,66 @@ export function SettingsView({
   });
 
   const [domainDraft, setDomainDraft] = useState("");
+
+  interface LiveGlobalUsage {
+    configured: boolean;
+    tavily: {
+      used: number;
+      cap: number;
+      periodKey: string;
+      liveAccountUsage?: number;
+      liveAccountLimit?: number | null;
+    };
+    serper: { used: number; cap: number; periodKey: string };
+    gemini: { used: number; periodKey: string };
+    updatedAt: string;
+  }
+
+  const [globalUsage, setGlobalUsage] = useState<LiveGlobalUsage | null>(null);
+  const [usageLoading, setUsageLoading] = useState(false);
+
+  const fetchGlobalUsage = useCallback(async () => {
+    if (!isAdmin) return;
+    setUsageLoading(true);
+    try {
+      const res = await fetch("/api/usage", { cache: "no-store" });
+      if (res.ok) {
+        const data = (await res.json()) as LiveGlobalUsage;
+        setGlobalUsage(data);
+      }
+    } catch {
+      // Ignore transient refresh failure
+    } finally {
+      setUsageLoading(false);
+    }
+  }, [isAdmin]);
+
+  useEffect(() => {
+    if (isAdmin) {
+      void fetchGlobalUsage();
+    }
+  }, [isAdmin, fetchGlobalUsage]);
+
+  const handleReset = async (provider: "tavily" | "serper" | "gemini") => {
+    if (isAdmin) {
+      setUsageLoading(true);
+      try {
+        const res = await fetch("/api/usage", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ provider }),
+        });
+        if (res.ok) {
+          const data = (await res.json()) as { usage?: LiveGlobalUsage };
+          if (data.usage) setGlobalUsage(data.usage);
+        }
+      } finally {
+        setUsageLoading(false);
+      }
+      return;
+    }
+    onResetQuota(provider);
+  };
 
   const setKeyValue = (field: ProviderKeyField, value: string) => {
     onUpdateSettings({
@@ -157,14 +218,24 @@ export function SettingsView({
     });
   };
 
-  const tavilyPct = Math.min(
-    100,
-    Math.round((settings.quotas.tavilyUsed / settings.quotas.tavilyCap) * 100)
-  );
-  const serperPct = Math.min(
-    100,
-    Math.round((settings.quotas.serperUsed / settings.quotas.serperCap) * 100)
-  );
+  const tavilyUsed = isAdmin
+    ? (globalUsage?.tavily.liveAccountUsage ?? globalUsage?.tavily.used ?? 0)
+    : settings.quotas.tavilyUsed;
+  const tavilyCap = isAdmin
+    ? (globalUsage?.tavily.liveAccountLimit ?? globalUsage?.tavily.cap ?? settings.quotas.tavilyCap)
+    : settings.quotas.tavilyCap;
+  const serperUsed = isAdmin
+    ? (globalUsage?.serper.used ?? 0)
+    : settings.quotas.serperUsed;
+  const serperCap = isAdmin
+    ? (globalUsage?.serper.cap ?? settings.quotas.serperCap)
+    : settings.quotas.serperCap;
+  const geminiUsed = isAdmin
+    ? (globalUsage?.gemini.used ?? 0)
+    : settings.quotas.geminiRuns;
+
+  const tavilyPct = Math.min(100, Math.round((tavilyUsed / Math.max(1, tavilyCap)) * 100));
+  const serperPct = Math.min(100, Math.round((serperUsed / Math.max(1, serperCap)) * 100));
 
   const barColor = (pct: number) =>
     pct >= 90 ? "bg-crimson" : pct >= 70 ? "bg-amberwarn" : "bg-verified";
@@ -409,13 +480,32 @@ export function SettingsView({
 
       {/* Live Quota Tracker */}
       <section className="bg-surface border border-rule rounded-sm shadow-card overflow-hidden">
-        <div className="px-5 py-4 border-b border-rule bg-paper/50">
-          <h3 className="font-serif text-lg font-semibold text-ink">
-            Live Credit &amp; Quota Tracker
-          </h3>
-          <p className="text-xs text-ink-muted mt-0.5">
-            Local estimates updated after every investigation run. Reset monthly or when swapping keys.
-          </p>
+        <div className="px-5 py-4 border-b border-rule bg-paper/50 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="font-serif text-lg font-semibold text-ink">
+              {isAdmin
+                ? "Global Live Credit & Usage Tracker"
+                : "Personal Credit & Quota Tracker"}
+            </h3>
+            <p className="text-xs text-ink-muted mt-0.5">
+              {isAdmin
+                ? "Live server totals tracked in Supabase across ALL users, access codes, Incognito tabs, and devices."
+                : "Local estimates for your personal BYOK keys updated after every investigation run."}
+            </p>
+          </div>
+          {isAdmin && (
+            <button
+              type="button"
+              disabled={usageLoading}
+              onClick={() => void fetchGlobalUsage()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-ink-muted bg-surface border border-rule rounded-sm hover:border-navy hover:text-navy disabled:opacity-50 transition-colors"
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${usageLoading ? "animate-spin" : ""}`}
+              />
+              Refresh Live
+            </button>
+          )}
         </div>
 
         <div className="p-5 space-y-5">
@@ -423,15 +513,19 @@ export function SettingsView({
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="font-semibold text-ink">
-                Tavily Search Credits (Monthly Estimate)
+                Tavily Search Credits (Monthly
+                {isAdmin && globalUsage?.tavily.periodKey
+                  ? ` · ${globalUsage.tavily.periodKey}`
+                  : ""}
+                )
               </span>
               <div className="flex items-center gap-3">
                 <span className="font-mono text-ink">
-                  {settings.quotas.tavilyUsed} / {settings.quotas.tavilyCap} ({tavilyPct}%)
+                  {tavilyUsed} / {tavilyCap} ({tavilyPct}%)
                 </span>
                 <button
                   type="button"
-                  onClick={() => onResetQuota("tavily")}
+                  onClick={() => void handleReset("tavily")}
                   className="inline-flex items-center gap-1 text-[11px] font-medium text-ink-muted hover:text-navy"
                 >
                   <RotateCcw className="w-3 h-3" />
@@ -446,10 +540,11 @@ export function SettingsView({
               />
             </div>
             <p className="text-[10px] font-mono text-ink-subtle">
-              Last reset:{" "}
-              {new Date(settings.quotas.tavilyLastReset).toLocaleDateString("en-IN", {
-                dateStyle: "medium",
-              })}
+              {isAdmin
+                ? typeof globalUsage?.tavily.liveAccountUsage === "number"
+                  ? `Synced live from Tavily /usage API · Supabase period counter: ${globalUsage.tavily.used}`
+                  : `Tracked globally in Supabase (period: ${globalUsage?.tavily.periodKey ?? "loading…"})`
+                : `Last reset: ${new Date(settings.quotas.tavilyLastReset).toLocaleDateString("en-IN", { dateStyle: "medium" })}`}
             </p>
           </div>
 
@@ -457,15 +552,15 @@ export function SettingsView({
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="font-semibold text-ink">
-                Serper.dev Search Credits
+                Serper.dev Search Credits{isAdmin ? " (Total Pool)" : ""}
               </span>
               <div className="flex items-center gap-3">
                 <span className="font-mono text-ink">
-                  {settings.quotas.serperUsed} / {settings.quotas.serperCap} ({serperPct}%)
+                  {serperUsed} / {serperCap} ({serperPct}%)
                 </span>
                 <button
                   type="button"
-                  onClick={() => onResetQuota("serper")}
+                  onClick={() => void handleReset("serper")}
                   className="inline-flex items-center gap-1 text-[11px] font-medium text-ink-muted hover:text-navy"
                 >
                   <RotateCcw className="w-3 h-3" />
@@ -480,10 +575,9 @@ export function SettingsView({
               />
             </div>
             <p className="text-[10px] font-mono text-ink-subtle">
-              Last reset:{" "}
-              {new Date(settings.quotas.serperLastReset).toLocaleDateString("en-IN", {
-                dateStyle: "medium",
-              })}
+              {isAdmin
+                ? `Tracked globally in Supabase (period: ${globalUsage?.serper.periodKey ?? "total"})`
+                : `Last reset: ${new Date(settings.quotas.serperLastReset).toLocaleDateString("en-IN", { dateStyle: "medium" })}`}
             </p>
           </div>
 
@@ -492,22 +586,27 @@ export function SettingsView({
             <div>
               <span className="font-semibold text-ink">
                 Gemini 3 Flash Extraction Runs
+                {isAdmin && globalUsage?.gemini.periodKey
+                  ? ` (Daily · ${globalUsage.gemini.periodKey})`
+                  : ""}
               </span>
               <p className="text-[10px] font-mono text-ink-subtle">
-                Last reset:{" "}
-                {new Date(settings.quotas.geminiLastReset).toLocaleDateString("en-IN", {
-                  dateStyle: "medium",
-                })}
+                {isAdmin
+                  ? `Tracked globally in Supabase · Last refreshed: ${
+                      globalUsage?.updatedAt
+                        ? new Date(globalUsage.updatedAt).toLocaleTimeString("en-IN")
+                        : "loading…"
+                    }`
+                  : `Last reset: ${new Date(settings.quotas.geminiLastReset).toLocaleDateString("en-IN", { dateStyle: "medium" })}`}
               </p>
             </div>
             <div className="flex items-center gap-3">
               <span className="font-mono text-ink font-semibold">
-                {settings.quotas.geminiRuns} run
-                {settings.quotas.geminiRuns === 1 ? "" : "s"}
+                {geminiUsed} run{geminiUsed === 1 ? "" : "s"}
               </span>
               <button
                 type="button"
-                onClick={() => onResetQuota("gemini")}
+                onClick={() => void handleReset("gemini")}
                 className="inline-flex items-center gap-1 text-[11px] font-medium text-ink-muted hover:text-navy"
               >
                 <RotateCcw className="w-3 h-3" />

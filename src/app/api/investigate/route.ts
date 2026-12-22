@@ -12,6 +12,7 @@ import {
   buildInvestigationQueries,
   normalizeKeywords,
 } from "@/lib/query-builder";
+import { incrementGlobalApiUsage } from "@/lib/usage-server";
 import type {
   ConnectionType,
   ConstructedQuery,
@@ -807,6 +808,9 @@ export async function POST(req: NextRequest) {
       const res = await executeProvider(primaryProvider, query, apiKeys);
       if (res.ok) {
         creditsDelta[primaryProvider] += 1;
+        if (!usingByok) {
+          await incrementGlobalApiUsage(primaryProvider, 1);
+        }
         providersThatSucceeded.add(primaryProvider);
         collectedDocs.push(...res.docs);
         queriesExecuted.push({
@@ -840,6 +844,9 @@ export async function POST(req: NextRequest) {
       const res = await executeProvider(secondaryProvider, query, apiKeys);
       if (res.ok) {
         creditsDelta[secondaryProvider] += 1;
+        if (!usingByok) {
+          await incrementGlobalApiUsage(secondaryProvider, 1);
+        }
         providersThatSucceeded.add(secondaryProvider);
         collectedDocs.push(...res.docs);
         queriesExecuted.push({
@@ -1108,6 +1115,9 @@ export async function POST(req: NextRequest) {
     }
 
     creditsDelta.gemini += 1;
+    if (!usingByok) {
+      await incrementGlobalApiUsage("gemini", 1);
+    }
 
     const geminiJson = (await geminiRes.json()) as {
       candidates?: Array<{

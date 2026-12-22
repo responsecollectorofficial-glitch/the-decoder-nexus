@@ -136,3 +136,59 @@ CREATE POLICY "admin_case_dossiers_delete"
   ON public.admin_case_dossiers
   FOR DELETE
   USING (true);
+
+-- 4. Global Server-Side API Usage Counter (shared across all sessions & devices)
+CREATE TABLE IF NOT EXISTS public.api_usage (
+  provider TEXT NOT NULL CHECK (provider IN ('gemini', 'tavily', 'serper')),
+  period_key TEXT NOT NULL,
+  used_count INTEGER NOT NULL DEFAULT 0,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (provider, period_key)
+);
+
+ALTER TABLE public.api_usage ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "api_usage_select" ON public.api_usage;
+CREATE POLICY "api_usage_select"
+  ON public.api_usage
+  FOR SELECT
+  USING (true);
+
+DROP POLICY IF EXISTS "api_usage_insert" ON public.api_usage;
+CREATE POLICY "api_usage_insert"
+  ON public.api_usage
+  FOR INSERT
+  WITH CHECK (true);
+
+DROP POLICY IF EXISTS "api_usage_update" ON public.api_usage;
+CREATE POLICY "api_usage_update"
+  ON public.api_usage
+  FOR UPDATE
+  USING (true)
+  WITH CHECK (true);
+
+-- Atomic increment RPC for race-free counter updates
+CREATE OR REPLACE FUNCTION public.increment_api_usage(
+  p_provider TEXT,
+  p_period_key TEXT,
+  p_delta INTEGER DEFAULT 1
+)
+RETURNS INTEGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+AS $$
+DECLARE
+  v_new_count INTEGER;
+BEGIN
+  INSERT INTO public.api_usage (provider, period_key, used_count, updated_at)
+  VALUES (p_provider, p_period_key, GREATEST(0, p_delta), NOW())
+  ON CONFLICT (provider, period_key)
+  DO UPDATE SET
+    used_count = public.api_usage.used_count + GREATEST(0, p_delta),
+    updated_at = NOW()
+  RETURNING used_count INTO v_new_count;
+  RETURN v_new_count;
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.increment_api_usage(TEXT, TEXT, INTEGER) TO anon, authenticated;
