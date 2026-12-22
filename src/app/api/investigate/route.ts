@@ -524,7 +524,17 @@ export async function POST(req: NextRequest) {
 
   const entityA = typeof body.entityA === "string" ? body.entityA.trim() : "";
   const entityB = typeof body.entityB === "string" ? body.entityB.trim() : "";
-  const keywords = normalizeKeywords(Array.isArray(body.keywords) ? body.keywords : []);
+  const primaryKeywords = normalizeKeywords(
+    Array.isArray(body.primaryKeywords) ? body.primaryKeywords : []
+  );
+  const secondaryKeywords = normalizeKeywords(
+    Array.isArray(body.secondaryKeywords)
+      ? body.secondaryKeywords
+      : primaryKeywords.length === 0 && Array.isArray(body.keywords)
+        ? body.keywords
+        : []
+  );
+  const allKeywords = normalizeKeywords([...primaryKeywords, ...secondaryKeywords]);
   const maxQueries: 2 | 3 = body.maxQueries === 3 ? 3 : 2;
   const sourceScope =
     body.sourceScope === "independent" || body.sourceScope === "open"
@@ -762,7 +772,9 @@ export async function POST(req: NextRequest) {
   const queriesConstructed = buildInvestigationQueries({
     entityA,
     entityB,
-    keywords,
+    keywords: allKeywords,
+    primaryKeywords,
+    secondaryKeywords,
     dateWindow: body.dateWindow,
     sourceScope,
     maxQueries,
@@ -955,20 +967,50 @@ export async function POST(req: NextRequest) {
     });
   }
 
-  // Prioritize docs mentioning both entities, then build bounded excerpts
-  const focusTerms = [entityA, entityB, ...keywords];
+  // Strict 3-tier relevance ranking:
+  //   Tier 1 (Top): Matches ALL Primary keywords + one or more Secondary keywords
+  //   Tier 2:       Matches ALL Primary keywords (boosted for official/gov/primary-record domains)
+  //   Tier 3:       Matches partial Primary or Secondary keywords
+  const focusTerms = [entityA, entityB, ...primaryKeywords, ...secondaryKeywords];
+  const officialRecordPattern =
+    /\.(gov|gov\.in|nic\.in)\b|eci\.gov\.in|myneta\.info|indiankanoon\.org|usaspending\.gov|gazette|affidavit|tender|\.pdf($|\?)/i;
+
   const scoredDocs = uniqueDocs
     .map((doc) => {
       const hay = `${doc.title} ${doc.content}`.toLowerCase();
-      let score = 0;
-      if (hay.includes(entityA.toLowerCase())) score += 4;
-      if (hay.includes(entityB.toLowerCase())) score += 4;
-      if (/\.(gov|gov\.in|nic\.in)\b|indiankanoon\.org/i.test(doc.url)) score += 2;
-      if (/\.pdf($|\?)/i.test(doc.url)) score += 1;
-      for (const k of keywords) {
-        if (hay.includes(k.toLowerCase())) score += 1;
+      const titleLower = doc.title.toLowerCase();
+      const isOfficial = officialRecordPattern.test(`${doc.url} ${doc.title}`);
+
+      const primaryMatched = primaryKeywords.filter((k) =>
+        hay.includes(k.toLowerCase())
+      ).length;
+      const secondaryMatched = secondaryKeywords.filter((k) =>
+        hay.includes(k.toLowerCase())
+      ).length;
+      const matchesAllPrimary =
+        primaryKeywords.length > 0 && primaryMatched === primaryKeywords.length;
+
+      let tier: 1 | 2 | 3 = 3;
+      let score = 1000;
+      if (matchesAllPrimary && secondaryMatched > 0) {
+        tier = 1;
+        score = 3000;
+      } else if (matchesAllPrimary) {
+        tier = 2;
+        score = 2000;
       }
-      return { doc, score };
+
+      // Bonus weights within each tier
+      if (hay.includes(entityA.toLowerCase())) score += 80;
+      if (hay.includes(entityB.toLowerCase())) score += 80;
+      if (isOfficial) score += tier === 2 ? 180 : 120;
+      score += primaryMatched * 60;
+      score += secondaryMatched * 25;
+      if (primaryKeywords.some((k) => titleLower.includes(k.toLowerCase()))) {
+        score += 40;
+      }
+
+      return { doc, score, tier, primaryMatched, secondaryMatched, isOfficial };
     })
     .sort((a, b) => b.score - a.score)
     .slice(0, MAX_DOCS_TO_GEMINI);
@@ -976,7 +1018,8 @@ export async function POST(req: NextRequest) {
   let totalChars = 0;
   const formattedSources: string[] = [];
   for (let i = 0; i < scoredDocs.length; i += 1) {
-    const { doc } = scoredDocs[i];
+    const { doc, tier, primaryMatched, secondaryMatched, isOfficial } =
+      scoredDocs[i];
     const remaining = MAX_TOTAL_CONTEXT_CHARS - totalChars;
     if (remaining < 300) break;
     const excerpt = extractFocusedExcerpt(
@@ -986,6 +1029,7 @@ export async function POST(req: NextRequest) {
     );
     const block = [
       `[SOURCE ${i + 1}]`,
+      `Relevance Tier: Tier ${tier} (${primaryMatched}/${primaryKeywords.length} Primary, ${secondaryMatched}/${secondaryKeywords.length} Secondary${isOfficial ? ", Official/Primary Record" : ""})`,
       `Title: ${doc.title}`,
       `URL: ${doc.url}`,
       doc.publishedDate ? `Date: ${doc.publishedDate}` : "Date: Undated",
@@ -1000,10 +1044,15 @@ export async function POST(req: NextRequest) {
     `INVESTIGATION TARGET`,
     `Entity A: ${entityA}`,
     `Entity B: ${entityB}`,
-    `Clue Keywords: ${keywords.length > 0 ? keywords.join(", ") : "(none specified)"}`,
-    `Source Scope: ${sourceScope}`,
+    `Primary Keywords (REQUIRED / TOP PRIORITY): ${primaryKeywords.length > 0 ? primaryKeywords.join(", ") : "(none specified)"}`,
+    `Secondary Keywords (OPTIONAL / SUPPORTING CONTEXT): ${secondaryKeywords.length > 0 ? secondaryKeywords.join(", ") : "(none specified)"}`,
+    `Source Scope: ${sourceScope === "open" ? "Complete Web (Hybrid: General Web + Official/Gov/Primary Records)" : sourceScope}`,
     "",
-    `Analyze ONLY the ${formattedSources.length} retrieved source excerpts below. Every proofQuote MUST be copied verbatim from the provided source text. Only include an intersection when Entity A and Entity B explicitly connect or co-occur in the same source text.`,
+    `STRICT ANALYST PRIORITY RULES:`,
+    `1. Analyze ONLY the ${formattedSources.length} retrieved source excerpts below. Every proofQuote MUST be copied verbatim from the provided source text.`,
+    `2. Prioritize records ranked Tier 1 and Tier 2 that explicitly match ALL Primary Keywords (especially official gov.in, nic.in, eci.gov.in, myneta.info, court orders, tenders, affidavits, gazettes, and PDFs).`,
+    `3. DROP or deprioritize generic news articles that only connect Entity A and Entity B without directly addressing the Primary Keywords.`,
+    `4. Only include an intersection when Entity A and Entity B explicitly connect or co-occur in the same source text.`,
     "",
     formattedSources.join("\n\n---\n\n"),
   ].join("\n");

@@ -110,10 +110,10 @@ export const MONTH_OPTIONS = [
 ];
 
 export const OFFICIAL_PRIMARY_CLAUSE =
-  "(filetype:pdf OR site:.gov.in OR site:.gov OR site:.nic.in OR site:indiankanoon.org)";
+  "(filetype:pdf OR site:gov.in OR site:nic.in OR site:gov OR site:eci.gov.in OR site:affidavit.eci.gov.in OR site:myneta.info OR site:indiankanoon.org OR tender OR affidavit OR gazette)";
 
 export const OFFICIAL_EXTENDED_CLAUSE =
-  "(filetype:pdf OR site:.gov.in OR site:.gov OR site:.nic.in OR site:indiankanoon.org OR site:affidavit.eci.gov.in OR site:usaspending.gov)";
+  "(filetype:pdf OR site:gov.in OR site:nic.in OR site:gov OR site:eci.gov.in OR site:affidavit.eci.gov.in OR site:myneta.info OR site:indiankanoon.org OR site:usaspending.gov OR tender OR affidavit OR gazette)";
 
 export function buildYearOptions(): string[] {
   const currentYear = new Date().getFullYear();

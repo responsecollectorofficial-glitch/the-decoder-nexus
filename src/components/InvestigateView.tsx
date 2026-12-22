@@ -21,7 +21,11 @@ import {
   WEEKLY_TOKEN_LIMIT,
   buildYearOptions,
 } from "@/lib/constants";
-import { buildBooleanOrGroup, normalizeKeywords } from "@/lib/query-builder";
+import {
+  buildBooleanOrGroup,
+  buildStrictPrimaryGroup,
+  normalizeKeywords,
+} from "@/lib/query-builder";
 import type {
   ApiKeysConfig,
   AppSettings,
@@ -93,8 +97,8 @@ const SCOPE_OPTIONS: Array<{
   },
   {
     id: "open",
-    title: "Full Open Web",
-    description: "Unfiltered sweep across the entire web",
+    title: "Complete Web (Hybrid)",
+    description: "Combines general web/news + official gov, court & affidavit records",
     icon: Globe,
   },
 ];
@@ -129,13 +133,16 @@ export function InvestigateView({
   onCodeDeactivated,
   onRunComplete,
 }: InvestigateViewProps) {
-  const [keywords, setKeywords] = useState<string[]>([
-    "money",
-    "transaction",
-    "audit",
-    "transfer",
+  const [primaryKeywords, setPrimaryKeywords] = useState<string[]>([]);
+  const [primaryDraft, setPrimaryDraft] = useState("");
+  const [secondaryKeywords, setSecondaryKeywords] = useState<string[]>([
+    "tender",
+    "trust",
+    "donation",
+    "bank",
+    "funds",
   ]);
-  const [keywordDraft, setKeywordDraft] = useState("");
+  const [secondaryDraft, setSecondaryDraft] = useState("");
   const [dateWindow, setDateWindow] = useState<DateWindow>(INITIAL_DATE_WINDOW);
   const [sourceScope, setSourceScope] = useState<SourceScope>("official");
   const [maxQueries, setMaxQueries] = useState<2 | 3>(2);
@@ -183,44 +190,83 @@ export function InvestigateView({
     return map;
   }, [savedCards]);
 
-  const commitKeywordDraft = (raw: string): string[] => {
+  const commitPrimaryDraft = (raw: string): string[] => {
     const pieces = raw
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean);
-    if (pieces.length === 0) return keywords;
-    const merged = normalizeKeywords([...keywords, ...pieces]);
-    setKeywords(merged);
-    setKeywordDraft("");
+    if (pieces.length === 0) return primaryKeywords;
+    const merged = normalizeKeywords([...primaryKeywords, ...pieces]);
+    setPrimaryKeywords(merged);
+    setPrimaryDraft("");
     return merged;
   };
 
-  const handleKeywordKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+  const commitSecondaryDraft = (raw: string): string[] => {
+    const pieces = raw
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (pieces.length === 0) return secondaryKeywords;
+    const merged = normalizeKeywords([...secondaryKeywords, ...pieces]);
+    setSecondaryKeywords(merged);
+    setSecondaryDraft("");
+    return merged;
+  };
+
+  const handlePrimaryKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter" || e.key === ",") {
       e.preventDefault();
-      if (keywordDraft.trim()) {
-        commitKeywordDraft(keywordDraft);
+      if (primaryDraft.trim()) {
+        commitPrimaryDraft(primaryDraft);
       }
-    } else if (e.key === "Backspace" && !keywordDraft && keywords.length > 0) {
-      setKeywords((prev) => prev.slice(0, -1));
+    } else if (e.key === "Backspace" && !primaryDraft && primaryKeywords.length > 0) {
+      setPrimaryKeywords((prev) => prev.slice(0, -1));
     }
   };
 
-  const addSuggestedKeyword = (kw: string) => {
-    setKeywords((prev) => normalizeKeywords([...prev, kw]));
+  const handleSecondaryKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter" || e.key === ",") {
+      e.preventDefault();
+      if (secondaryDraft.trim()) {
+        commitSecondaryDraft(secondaryDraft);
+      }
+    } else if (
+      e.key === "Backspace" &&
+      !secondaryDraft &&
+      secondaryKeywords.length > 0
+    ) {
+      setSecondaryKeywords((prev) => prev.slice(0, -1));
+    }
   };
 
-  const removeKeyword = (kw: string) => {
-    setKeywords((prev) => prev.filter((item) => item !== kw));
+  const addSuggestedSecondary = (kw: string) => {
+    setSecondaryKeywords((prev) => normalizeKeywords([...prev, kw]));
   };
 
-  const liveOrPreview = useMemo(() => {
+  const removePrimaryKeyword = (kw: string) => {
+    setPrimaryKeywords((prev) => prev.filter((item) => item !== kw));
+  };
+
+  const removeSecondaryKeyword = (kw: string) => {
+    setSecondaryKeywords((prev) => prev.filter((item) => item !== kw));
+  };
+
+  const livePrimaryPreview = useMemo(() => {
     const combined = normalizeKeywords([
-      ...keywords,
-      ...keywordDraft.split(",").map((s) => s.trim()),
+      ...primaryKeywords,
+      ...primaryDraft.split(",").map((s) => s.trim()),
+    ]);
+    return buildStrictPrimaryGroup(combined);
+  }, [primaryKeywords, primaryDraft]);
+
+  const liveSecondaryPreview = useMemo(() => {
+    const combined = normalizeKeywords([
+      ...secondaryKeywords,
+      ...secondaryDraft.split(",").map((s) => s.trim()),
     ]);
     return buildBooleanOrGroup(combined);
-  }, [keywords, keywordDraft]);
+  }, [secondaryKeywords, secondaryDraft]);
 
   const executeInvestigation = async (mode: "standard" | "deeper") => {
     setValidationError(null);
@@ -233,9 +279,19 @@ export function InvestigateView({
       return;
     }
 
-    const finalKeywords = keywordDraft.trim()
-      ? commitKeywordDraft(keywordDraft)
-      : keywords;
+    const finalPrimary = primaryDraft.trim()
+      ? commitPrimaryDraft(primaryDraft)
+      : primaryKeywords;
+    const finalSecondary = secondaryDraft.trim()
+      ? commitSecondaryDraft(secondaryDraft)
+      : secondaryKeywords;
+
+    if (finalPrimary.length === 0) {
+      setValidationError(
+        "Enter at least one Primary Keyword (required) to strictly prioritize relevant records."
+      );
+      return;
+    }
 
     if (insufficientForSelected && mode === "standard") {
       setValidationError(
@@ -267,7 +323,9 @@ export function InvestigateView({
         body: JSON.stringify({
           entityA: cleanA,
           entityB: cleanB,
-          keywords: finalKeywords,
+          primaryKeywords: finalPrimary,
+          secondaryKeywords: finalSecondary,
+          keywords: [...finalPrimary, ...finalSecondary],
           dateWindow,
           sourceScope,
           maxQueries,
@@ -489,31 +547,102 @@ export function InvestigateView({
               </div>
             </div>
 
-            {/* Clue Keywords Tag Input */}
+            {/* Primary Keywords (Required / Strict Match) */}
             <div>
               <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
                 <label
-                  htmlFor="clue-keywords"
+                  htmlFor="primary-keywords"
                   className="text-xs font-semibold uppercase tracking-wider text-ink"
                 >
-                  Clue Keywords{" "}
+                  Primary Keywords <span className="text-crimson">*</span>{" "}
                   <span className="font-normal normal-case text-ink-subtle">
-                    (comma-separated, bundled into 1 credit)
+                    (Required / Top Priority — strictly quoted in queries)
                   </span>
                 </label>
-                {keywords.length > 0 && (
+                {primaryKeywords.length > 0 && (
                   <button
                     type="button"
-                    onClick={() => setKeywords([])}
+                    onClick={() => setPrimaryKeywords([])}
                     className="text-[11px] font-medium text-ink-subtle hover:text-crimson transition-colors"
                   >
-                    Clear all
+                    Clear primary
                   </button>
                 )}
               </div>
 
-              <div className="min-h-[46px] p-2 bg-paper/50 border border-rule-strong rounded-sm focus-within:bg-surface focus-within:border-navy focus-within:ring-1 focus-within:ring-navy/20 flex flex-wrap items-center gap-1.5 transition-colors">
-                {keywords.map((kw) => (
+              <div className="min-h-[46px] p-2 bg-paper/50 border border-navy/40 rounded-sm focus-within:bg-surface focus-within:border-navy focus-within:ring-1 focus-within:ring-navy/20 flex flex-wrap items-center gap-1.5 transition-colors">
+                {primaryKeywords.map((kw) => (
+                  <span
+                    key={kw}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold bg-navy text-white rounded-sm"
+                  >
+                    &ldquo;{kw}&rdquo;
+                    <button
+                      type="button"
+                      onClick={() => removePrimaryKeyword(kw)}
+                      aria-label={`Remove primary keyword ${kw}`}
+                      className="text-white/75 hover:text-white transition-colors"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                ))}
+                <input
+                  id="primary-keywords"
+                  type="text"
+                  value={primaryDraft}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (val.includes(",")) {
+                      commitPrimaryDraft(val);
+                    } else {
+                      setPrimaryDraft(val);
+                    }
+                  }}
+                  onKeyDown={handlePrimaryKeyDown}
+                  onBlur={() => {
+                    if (primaryDraft.trim()) {
+                      commitPrimaryDraft(primaryDraft);
+                    }
+                  }}
+                  placeholder={
+                    primaryKeywords.length === 0
+                      ? "e.g., Supriya Sule, affidavit (comma-separated)"
+                      : "Add primary term + Enter"
+                  }
+                  className="flex-1 min-w-[200px] px-1.5 py-1 text-sm bg-transparent border-0 text-ink placeholder:text-ink-subtle/70 focus:outline-none"
+                />
+              </div>
+              <p className="mt-1 text-[11px] text-ink-subtle">
+                Records matching <strong>all</strong> Primary Keywords are ranked Tier 1 (with Secondary) or Tier 2 (especially gov/court/PDF records).
+              </p>
+            </div>
+
+            {/* Secondary Keywords (Optional / Supporting Context) */}
+            <div>
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                <label
+                  htmlFor="secondary-keywords"
+                  className="text-xs font-semibold uppercase tracking-wider text-ink"
+                >
+                  Secondary Keywords{" "}
+                  <span className="font-normal normal-case text-ink-subtle">
+                    (Optional / Supporting Context — bundled as Boolean OR)
+                  </span>
+                </label>
+                {secondaryKeywords.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setSecondaryKeywords([])}
+                    className="text-[11px] font-medium text-ink-subtle hover:text-crimson transition-colors"
+                  >
+                    Clear secondary
+                  </button>
+                )}
+              </div>
+
+              <div className="min-h-[44px] p-2 bg-paper/50 border border-rule-strong rounded-sm focus-within:bg-surface focus-within:border-navy focus-within:ring-1 focus-within:ring-navy/20 flex flex-wrap items-center gap-1.5 transition-colors">
+                {secondaryKeywords.map((kw) => (
                   <span
                     key={kw}
                     className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-navy-soft text-navy border border-rule-strong rounded-sm"
@@ -521,8 +650,8 @@ export function InvestigateView({
                     {kw}
                     <button
                       type="button"
-                      onClick={() => removeKeyword(kw)}
-                      aria-label={`Remove keyword ${kw}`}
+                      onClick={() => removeSecondaryKeyword(kw)}
+                      aria-label={`Remove secondary keyword ${kw}`}
                       className="text-navy/60 hover:text-crimson transition-colors"
                     >
                       <X className="w-3 h-3" />
@@ -530,29 +659,29 @@ export function InvestigateView({
                   </span>
                 ))}
                 <input
-                  id="clue-keywords"
+                  id="secondary-keywords"
                   type="text"
-                  value={keywordDraft}
+                  value={secondaryDraft}
                   onChange={(e) => {
                     const val = e.target.value;
                     if (val.includes(",")) {
-                      commitKeywordDraft(val);
+                      commitSecondaryDraft(val);
                     } else {
-                      setKeywordDraft(val);
+                      setSecondaryDraft(val);
                     }
                   }}
-                  onKeyDown={handleKeywordKeyDown}
+                  onKeyDown={handleSecondaryKeyDown}
                   onBlur={() => {
-                    if (keywordDraft.trim()) {
-                      commitKeywordDraft(keywordDraft);
+                    if (secondaryDraft.trim()) {
+                      commitSecondaryDraft(secondaryDraft);
                     }
                   }}
                   placeholder={
-                    keywords.length === 0
-                      ? "tender, land, affidavit, audit..."
-                      : "Add clue + Enter"
+                    secondaryKeywords.length === 0
+                      ? "tender, trust, donation, bank, funds..."
+                      : "Add supporting clue + Enter"
                   }
-                  className="flex-1 min-w-[160px] px-1.5 py-1 text-sm bg-transparent border-0 text-ink placeholder:text-ink-subtle/70 focus:outline-none"
+                  className="flex-1 min-w-[180px] px-1.5 py-1 text-sm bg-transparent border-0 text-ink placeholder:text-ink-subtle/70 focus:outline-none"
                 />
               </div>
 
@@ -560,12 +689,15 @@ export function InvestigateView({
               <div className="mt-2 flex flex-wrap items-center gap-1.5">
                 <span className="text-[11px] text-ink-subtle mr-1">Quick add:</span>
                 {SUGGESTED_CLUE_KEYWORDS.filter(
-                  (s) => !keywords.some((k) => k.toLowerCase() === s.toLowerCase())
+                  (s) =>
+                    !secondaryKeywords.some(
+                      (k) => k.toLowerCase() === s.toLowerCase()
+                    )
                 ).map((s) => (
                   <button
                     key={s}
                     type="button"
-                    onClick={() => addSuggestedKeyword(s)}
+                    onClick={() => addSuggestedSecondary(s)}
                     className="inline-flex items-center gap-0.5 px-2 py-0.5 text-[11px] font-medium text-ink-muted bg-paper border border-rule rounded-sm hover:border-navy hover:text-navy transition-colors"
                   >
                     <Plus className="w-2.5 h-2.5" />
@@ -783,15 +915,23 @@ export function InvestigateView({
             </div>
 
             {/* Subtle live Boolean preview */}
-            {(entityA.trim() || entityB.trim() || liveOrPreview) && (
+            {(entityA.trim() ||
+              entityB.trim() ||
+              livePrimaryPreview ||
+              liveSecondaryPreview) && (
               <div className="bg-paper border border-rule rounded-sm px-3.5 py-2.5">
                 <span className="block text-[10px] font-mono uppercase tracking-wider text-ink-subtle mb-1">
-                  Bundled Core Boolean Preview
+                  Bundled Core Boolean Preview (Strict Primary + Supporting OR)
                 </span>
                 <p className="font-mono text-[12px] text-ink break-words">
                   {entityA.trim() ? `"${entityA.trim()}"` : `"Entity A"`}{" "}
                   {entityB.trim() ? `"${entityB.trim()}"` : `"Entity B"`}{" "}
-                  {liveOrPreview}
+                  {livePrimaryPreview && (
+                    <span className="font-semibold text-navy">
+                      {livePrimaryPreview}{" "}
+                    </span>
+                  )}
+                  {liveSecondaryPreview}
                 </p>
               </div>
             )}

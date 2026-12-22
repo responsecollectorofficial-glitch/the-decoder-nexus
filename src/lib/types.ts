@@ -122,7 +122,9 @@ export interface TokenBalanceInfo {
 export interface InvestigateRequest {
   entityA: string;
   entityB: string;
-  keywords: string[];
+  keywords?: string[];          // Legacy combined list (fallback)
+  primaryKeywords?: string[];   // Strict required / top-priority keywords
+  secondaryKeywords?: string[]; // Optional supporting / relevance-boosting keywords
   dateWindow: DateWindow;
   sourceScope: SourceScope;
   maxQueries: 2 | 3;
