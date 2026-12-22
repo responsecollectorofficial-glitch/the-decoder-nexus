@@ -213,23 +213,21 @@ export function buildInvestigationQueries(
     ];
   }
 
-  // Query 1: General Web / News / Investigative sweep matching Primary + Secondary keywords
+  // Query 1: Broad Open Web excluding major mainstream news aggregators
+  const mainstreamExclusions = buildExclusionClause(
+    PAPER_TRAIL_MAINSTREAM_EXCLUSIONS
+  );
   const q1Base =
     input.sourceScope === "independent" && exclusions && input.maxQueries === 2
       ? `${hybridCore} ${exclusions}`
-      : hybridCore;
+      : `${hybridCore} ${mainstreamExclusions}`.trim();
   const q1Google = appendDate(q1Base);
 
   const query1: ConstructedQuery = {
     id: "q-1",
-    label:
-      input.sourceScope === "open"
-        ? "Query 1 · General Web & News (Hybrid)"
-        : "Query 1 · Direct Co-occurrence",
+    label: "Query 1 · Broad Open Web",
     purpose:
-      input.sourceScope === "independent" && input.maxQueries === 2
-        ? "Direct link sweep with strict Primary Keywords excluding mainstream domains"
-        : "General web, news & investigative journalism matching strict Primary + Secondary keywords",
+      "Primary + Secondary keywords across the entire web (excluding major mainstream news aggregators) so local sites, district portals, and independent records surface",
     queryString: q1Google,
     tavilyQuery: q1Base,
     startDate: dateBounds.startDate,
@@ -237,31 +235,26 @@ export function buildInvestigationQueries(
     googleSearchUrl: buildGoogleSearchUrl(q1Google),
   };
 
-  // Query 2: Dedicated Paper-Trail Dork Query (PDFs, gov.in, nic.in, egazette, court, parliament, edu)
-  // Excludes mainstream news aggregators and prefers Serper.dev (raw Google operator fidelity)
+  // Query 2: Any District / State / Central / Financial Record (broad TLDs + filetype:pdf + record terms)
+  // Strictly follows user's configured failover order (Tavily → Serper.dev by default)
   const officialClause =
     input.sourceScope === "official"
       ? OFFICIAL_EXTENDED_CLAUSE
       : OFFICIAL_PRIMARY_CLAUSE;
-  const paperTrailExclusions = buildExclusionClause([
-    ...PAPER_TRAIL_MAINSTREAM_EXCLUSIONS,
-    ...input.excludedDomains,
-  ]);
   const q2Core = input.sourceScope === "open" ? strictCore : hybridCore;
-  const q2Base = `${q2Core} ${officialClause} ${paperTrailExclusions}`.trim();
+  const q2Base = `${q2Core} ${officialClause}`.trim();
   const q2Google = appendDate(q2Base);
 
   const query2: ConstructedQuery = {
     id: "q-2",
-    label: "Query 2 · Paper-Trail Dork (PDF & Official Records)",
+    label: "Query 2 · District / State / Central / Financial Records",
     purpose:
-      "Targets raw PDFs, gov.in, nic.in, egazette.gov.in, indiankanoon.org, sansad.in, gov & edu while excluding mainstream news",
+      "Searches PDFs and broad .gov.in / .nic.in domains with tender, notice, sanction, audit, circular, budget, order, gazette, affidavit, and report terms",
     queryString: q2Google,
     tavilyQuery: q2Base,
     startDate: dateBounds.startDate,
     endDate: dateBounds.endDate,
     googleSearchUrl: buildGoogleSearchUrl(q2Google),
-    preferSerper: true,
   };
 
   if (input.maxQueries === 2) {
@@ -285,7 +278,6 @@ export function buildInvestigationQueries(
     startDate: dateBounds.startDate,
     endDate: dateBounds.endDate,
     googleSearchUrl: buildGoogleSearchUrl(q3Google),
-    preferSerper: true,
   };
 
   return [query1, query2, query3];

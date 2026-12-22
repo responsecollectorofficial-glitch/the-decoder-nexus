@@ -827,34 +827,23 @@ export async function POST(req: NextRequest) {
   const providersThatSucceeded = new Set<SearchProviderId>();
 
   for (const query of queriesConstructed) {
-    // Prefer Serper.dev (raw Google) for operator-heavy paper-trail dorks using site:, -site:, filetype:
-    const queryPrimary: SearchProviderId =
-      query.preferSerper && apiKeys.serperKey.trim()
-        ? "serper"
-        : primaryProvider;
-    const querySecondary: SearchProviderId =
-      queryPrimary === "tavily" ? "serper" : "tavily";
-    const isPrimaryDead =
-      queryPrimary === primaryProvider ? currentPrimaryDead : currentSecondaryDead;
-    const isSecondaryDead =
-      querySecondary === secondaryProvider ? currentSecondaryDead : currentPrimaryDead;
-
-    // Try query primary first unless already known dead during this run
-    if (!isPrimaryDead) {
-      const res = await executeProvider(queryPrimary, query, apiKeys);
+    // Strictly respect user's configured failover order (e.g., Tavily → Serper.dev by default)
+    // Only call Serper.dev first if failoverOrder is explicitly set to "serper-first"
+    if (!currentPrimaryDead) {
+      const res = await executeProvider(primaryProvider, query, apiKeys);
       if (res.ok) {
-        creditsDelta[queryPrimary] += 1;
+        creditsDelta[primaryProvider] += 1;
         if (!usingByok) {
-          await incrementGlobalApiUsage(queryPrimary, 1);
+          await incrementGlobalApiUsage(primaryProvider, 1);
         }
-        providersThatSucceeded.add(queryPrimary);
+        providersThatSucceeded.add(primaryProvider);
         collectedDocs.push(...res.docs);
         queriesExecuted.push({
           id: query.id,
           label: query.label,
           queryString: query.queryString,
           googleSearchUrl: query.googleSearchUrl,
-          providerUsed: queryPrimary,
+          providerUsed: primaryProvider,
           resultCount: res.docs.length,
           creditsConsumed: 1,
           status: "ok",
@@ -863,41 +852,37 @@ export async function POST(req: NextRequest) {
       }
 
       // Primary failed — record failure, log upstream error (no keys logged), and trigger failover
-      if (queryPrimary === primaryProvider) {
-        currentPrimaryDead = true;
-      } else {
-        currentSecondaryDead = true;
-      }
+      currentPrimaryDead = true;
       const reason =
-        res.error || `${providerLabel(queryPrimary)} unavailable.`;
+        res.error || `${providerLabel(primaryProvider)} unavailable.`;
       console.warn(
-        `[investigate failover] primary=${queryPrimary} status=${res.statusCode ?? "n/a"} switching_to=${querySecondary} reason=${reason}`
+        `[investigate failover] primary=${primaryProvider} status=${res.statusCode ?? "n/a"} switching_to=${secondaryProvider} reason=${reason}`
       );
-      failureMap.set(queryPrimary, {
-        provider: queryPrimary,
+      failureMap.set(primaryProvider, {
+        provider: primaryProvider,
         reason,
         statusCode: res.statusCode,
       });
       failoverReason = reason;
     }
 
-    // Attempt secondary provider
-    if (!isSecondaryDead) {
+    // Attempt secondary provider only as automatic fallback
+    if (!currentSecondaryDead) {
       failoverTriggered = true;
-      const res = await executeProvider(querySecondary, query, apiKeys);
+      const res = await executeProvider(secondaryProvider, query, apiKeys);
       if (res.ok) {
-        creditsDelta[querySecondary] += 1;
+        creditsDelta[secondaryProvider] += 1;
         if (!usingByok) {
-          await incrementGlobalApiUsage(querySecondary, 1);
+          await incrementGlobalApiUsage(secondaryProvider, 1);
         }
-        providersThatSucceeded.add(querySecondary);
+        providersThatSucceeded.add(secondaryProvider);
         collectedDocs.push(...res.docs);
         queriesExecuted.push({
           id: query.id,
           label: query.label,
           queryString: query.queryString,
           googleSearchUrl: query.googleSearchUrl,
-          providerUsed: querySecondary,
+          providerUsed: secondaryProvider,
           resultCount: res.docs.length,
           creditsConsumed: 1,
           status: "ok",
@@ -905,15 +890,11 @@ export async function POST(req: NextRequest) {
         continue;
       }
 
-      if (querySecondary === secondaryProvider) {
-        currentSecondaryDead = true;
-      } else {
-        currentPrimaryDead = true;
-      }
+      currentSecondaryDead = true;
       const secReason =
-        res.error || `${providerLabel(querySecondary)} unavailable.`;
-      failureMap.set(querySecondary, {
-        provider: querySecondary,
+        res.error || `${providerLabel(secondaryProvider)} unavailable.`;
+      failureMap.set(secondaryProvider, {
+        provider: secondaryProvider,
         reason: secReason,
         statusCode: res.statusCode,
       });
