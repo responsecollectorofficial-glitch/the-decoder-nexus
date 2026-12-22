@@ -4,6 +4,9 @@
 
 :root {
   color-scheme: light;
+  --font-newsreader: "Newsreader", Georgia, Cambria, serif;
+  --font-inter: "Inter", system-ui, -apple-system, sans-serif;
+  --font-jetbrains-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
   --color-paper: #faf9f6;
   --color-surface: #ffffff;
   --color-ink: #0f172a;
