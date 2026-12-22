@@ -35,6 +35,11 @@ export const SUGGESTED_CLUE_KEYWORDS: string[] = [
 export const DEFAULT_TAVILY_CAP = 1000;
 export const DEFAULT_SERPER_CAP = 2500;
 
+export const WEEKLY_TOKEN_LIMIT = 5;
+export const STANDARD_TOKEN_COST = 2;
+export const DEEP_TOKEN_COST = 3;
+export const TOKEN_RESET_DAYS = 7;
+
 export const STORAGE_KEYS = {
   settings: "decoder_nexus_settings_v1",
   folders: "decoder_nexus_folders_v1",

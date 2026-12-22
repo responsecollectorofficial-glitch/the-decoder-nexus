@@ -18,8 +18,10 @@ import { DEFAULT_EXCLUDED_DOMAINS } from "@/lib/constants";
 import { normalizeDomain } from "@/lib/query-builder";
 import type { AppSettings, FailoverOrder, KeyTestResponse } from "@/lib/types";
 import { AccessCodesManager } from "./AccessCodesManager";
+import { ApiKeyQuickGuide } from "./ByokPanel";
 
 interface SettingsViewProps {
+  isAdmin?: boolean;
   settings: AppSettings;
   onUpdateSettings: (next: AppSettings) => void;
   onApplyCredits: (delta: { tavily: number; serper: number; gemini: number }) => void;
@@ -34,6 +36,7 @@ interface KeyStatus {
 }
 
 export function SettingsView({
+  isAdmin = true,
   settings,
   onUpdateSettings,
   onApplyCredits,
@@ -204,15 +207,19 @@ export function SettingsView({
       {/* Header */}
       <div>
         <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-navy font-semibold">
-          Admin Dashboard · Access Control &amp; Browser Vault
+          {isAdmin
+            ? "Admin Dashboard · Access Control & Browser Vault"
+            : "BYOK Workspace · Personal API Keys & Quotas"}
         </p>
         <h2 className="mt-1 font-serif text-2xl sm:text-[28px] font-semibold text-ink tracking-tight">
-          Settings, Quotas &amp; Access Codes
+          {isAdmin
+            ? "Settings, Quotas & Access Codes"
+            : "Usage, Quotas & Personal API Keys"}
         </h2>
       </div>
 
       {/* Supabase-backed 6-Digit Access Codes Manager (Admin Only) */}
-      <AccessCodesManager />
+      {isAdmin && <AccessCodesManager />}
 
       {/* Privacy Notice */}
       <div className="flex items-start gap-3 px-4 py-3.5 bg-navy-soft border border-rule-strong rounded-sm text-sm">
@@ -225,13 +232,16 @@ export function SettingsView({
 
       {/* API Keys Card */}
       <section className="bg-surface border border-rule rounded-sm shadow-card overflow-hidden">
-        <div className="px-5 py-4 border-b border-rule bg-paper/50">
-          <h3 className="font-serif text-lg font-semibold text-ink">
-            Provider API Keys
-          </h3>
-          <p className="text-xs text-ink-muted mt-0.5">
-            Changes save automatically as you type.
-          </p>
+        <div className="px-5 py-4 border-b border-rule bg-paper/50 space-y-3">
+          <div>
+            <h3 className="font-serif text-lg font-semibold text-ink">
+              Provider API Keys
+            </h3>
+            <p className="text-xs text-ink-muted mt-0.5">
+              Changes save automatically as you type.
+            </p>
+          </div>
+          <ApiKeyQuickGuide />
         </div>
 
         <div className="divide-y divide-rule">

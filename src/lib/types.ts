@@ -112,6 +112,13 @@ export interface CreditsDelta {
   gemini: number;
 }
 
+export interface TokenBalanceInfo {
+  tokensUsed: number;
+  tokensLimit: number;
+  tokensRemaining: number;
+  quotaResetAt: string | null;
+}
+
 export interface InvestigateRequest {
   entityA: string;
   entityB: string;
@@ -123,6 +130,8 @@ export interface InvestigateRequest {
   failoverOrder: FailoverOrder;
   apiKeys: ApiKeysConfig;
   mode?: "standard" | "deeper";
+  authRole?: AuthRole;
+  accessCode?: string;
 }
 
 export type InvestigateStatus =
@@ -130,7 +139,9 @@ export type InvestigateStatus =
   | "EMPTY"
   | "ALL_PROVIDERS_EXHAUSTED"
   | "GEMINI_ERROR"
-  | "INVALID_INPUT";
+  | "INVALID_INPUT"
+  | "TOKEN_EXHAUSTED"
+  | "CODE_DEACTIVATED";
 
 export interface InvestigateResponse {
   status: InvestigateStatus;
@@ -146,6 +157,8 @@ export interface InvestigateResponse {
   intersections: ProofIntersection[];
   refinementSuggestions: string[];
   creditsDelta: CreditsDelta;
+  tokenBalance?: TokenBalanceInfo;
+  usedByok?: boolean;
   executedAt: string;
 }
 
@@ -186,6 +199,8 @@ export interface AccessCodeRecord {
   code: string;
   label: string;
   is_active: boolean;
+  tokens_used: number;
+  quota_reset_at: string | null;
   created_at: string;
 }
 

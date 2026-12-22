@@ -31,7 +31,16 @@ export async function POST(req: NextRequest) {
   }
 
   const provider = body.provider;
-  const apiKey = typeof body.apiKey === "string" ? body.apiKey.trim() : "";
+  const userKey = typeof body.apiKey === "string" ? body.apiKey.trim() : "";
+  const serverFallback =
+    provider === "gemini"
+      ? (process.env.GEMINI_API_KEY?.trim() ?? "")
+      : provider === "tavily"
+        ? (process.env.TAVILY_API_KEY?.trim() ?? "")
+        : provider === "serper"
+          ? (process.env.SERPER_API_KEY?.trim() ?? "")
+          : "";
+  const apiKey = userKey || serverFallback;
 
   if (!apiKey) {
     return NextResponse.json<KeyTestResponse>(

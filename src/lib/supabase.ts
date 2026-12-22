@@ -11,7 +11,9 @@ import type {
   ConnectionType,
   SavedProofCard,
   SourceType,
+  TokenBalanceInfo,
 } from "./types";
+import { WEEKLY_TOKEN_LIMIT } from "./constants";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() ?? "";
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() ?? "";
@@ -194,6 +196,27 @@ export type CodeValidationOutcome =
   | { status: "invalid" }
   | { status: "error"; message: string };
 
+/**
+ * Computes effective weekly token balance for an access code row, automatically
+ * treating expired windows (now >= quota_reset_at) as reset to 0 used.
+ */
+export function computeTokenBalance(record: {
+  tokens_used?: number | null;
+  quota_reset_at?: string | null;
+}): TokenBalanceInfo {
+  const now = new Date();
+  const resetAt = record.quota_reset_at ?? null;
+  const expired = resetAt ? now.getTime() >= new Date(resetAt).getTime() : false;
+  const effectiveUsed = expired ? 0 : Math.max(0, record.tokens_used ?? 0);
+  const remaining = Math.max(0, WEEKLY_TOKEN_LIMIT - effectiveUsed);
+  return {
+    tokensUsed: effectiveUsed,
+    tokensLimit: WEEKLY_TOKEN_LIMIT,
+    tokensRemaining: remaining,
+    quotaResetAt: expired ? null : resetAt,
+  };
+}
+
 export async function validateAccessCode(
   code: string
 ): Promise<CodeValidationOutcome> {
@@ -209,7 +232,7 @@ export async function validateAccessCode(
 
   const { data, error } = await client
     .from("access_codes")
-    .select("id, code, label, is_active, created_at")
+    .select("id, code, label, is_active, tokens_used, quota_reset_at, created_at")
     .eq("code", normalized)
     .maybeSingle();
 
@@ -225,7 +248,21 @@ export async function validateAccessCode(
     return { status: "deactivated" };
   }
 
-  return { status: "active", record: data as AccessCodeRecord };
+  const rec = data as AccessCodeRecord;
+  // Auto-reset expired weekly counter in Supabase on read
+  if (
+    rec.quota_reset_at &&
+    Date.now() >= new Date(rec.quota_reset_at).getTime()
+  ) {
+    await client
+      .from("access_codes")
+      .update({ tokens_used: 0, quota_reset_at: null })
+      .eq("id", rec.id);
+    rec.tokens_used = 0;
+    rec.quota_reset_at = null;
+  }
+
+  return { status: "active", record: rec };
 }
 
 export async function listAccessCodes(): Promise<{
@@ -239,7 +276,7 @@ export async function listAccessCodes(): Promise<{
 
   const { data, error } = await client
     .from("access_codes")
-    .select("id, code, label, is_active, created_at")
+    .select("id, code, label, is_active, tokens_used, quota_reset_at, created_at")
     .order("created_at", { ascending: false });
 
   if (error) {
@@ -272,8 +309,10 @@ export async function createAccessCode(
       code: normalized,
       label: label.trim().slice(0, 60),
       is_active: true,
+      tokens_used: 0,
+      quota_reset_at: null,
     })
-    .select("id, code, label, is_active, created_at")
+    .select("id, code, label, is_active, tokens_used, quota_reset_at, created_at")
     .single();
 
   if (error) {

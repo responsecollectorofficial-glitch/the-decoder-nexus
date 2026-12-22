@@ -1,5 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { ANALYST_SYSTEM_PROMPT } from "@/lib/constants";
+import { createClient } from "@supabase/supabase-js";
+import {
+  ANALYST_SYSTEM_PROMPT,
+  AUTH_MESSAGES,
+  DEEP_TOKEN_COST,
+  STANDARD_TOKEN_COST,
+  TOKEN_RESET_DAYS,
+  WEEKLY_TOKEN_LIMIT,
+} from "@/lib/constants";
 import {
   buildInvestigationQueries,
   normalizeKeywords,
@@ -16,6 +24,7 @@ import type {
   ProviderFailureDetail,
   SearchProviderId,
   SourceType,
+  TokenBalanceInfo,
 } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -526,11 +535,36 @@ export async function POST(req: NextRequest) {
     : [];
   const failoverOrder =
     body.failoverOrder === "serper-first" ? "serper-first" : "tavily-first";
-  const apiKeys = {
-    geminiKey: typeof body.apiKeys?.geminiKey === "string" ? body.apiKeys.geminiKey : "",
-    tavilyKey: typeof body.apiKeys?.tavilyKey === "string" ? body.apiKeys.tavilyKey : "",
-    serperKey: typeof body.apiKeys?.serperKey === "string" ? body.apiKeys.serperKey : "",
+  const clientKeys = {
+    geminiKey:
+      typeof body.apiKeys?.geminiKey === "string" ? body.apiKeys.geminiKey.trim() : "",
+    tavilyKey:
+      typeof body.apiKeys?.tavilyKey === "string" ? body.apiKeys.tavilyKey.trim() : "",
+    serperKey:
+      typeof body.apiKeys?.serperKey === "string" ? body.apiKeys.serperKey.trim() : "",
   };
+
+  // True BYOK mode only when the user supplies all 3 of their own keys
+  const usingByok = Boolean(
+    clientKeys.geminiKey && clientKeys.tavilyKey && clientKeys.serperKey
+  );
+
+  // Merge with server-side Vercel env vars (NEVER returned or exposed to client)
+  const apiKeys = {
+    geminiKey: clientKeys.geminiKey || (process.env.GEMINI_API_KEY?.trim() ?? ""),
+    tavilyKey: clientKeys.tavilyKey || (process.env.TAVILY_API_KEY?.trim() ?? ""),
+    serperKey: clientKeys.serperKey || (process.env.SERPER_API_KEY?.trim() ?? ""),
+  };
+
+  const isAdminRequest = body.authRole === "admin";
+  const accessCode =
+    typeof body.accessCode === "string" ? body.accessCode.trim() : "";
+  const tokenCost =
+    body.mode === "deeper"
+      ? STANDARD_TOKEN_COST
+      : maxQueries === 3
+        ? DEEP_TOKEN_COST
+        : STANDARD_TOKEN_COST;
 
   if (!entityA || !entityB) {
     return NextResponse.json<InvestigateResponse>(
@@ -547,10 +581,182 @@ export async function POST(req: NextRequest) {
         intersections: [],
         refinementSuggestions: [],
         creditsDelta: { tavily: 0, serper: 0, gemini: 0 },
+        usedByok: usingByok,
         executedAt: new Date().toISOString(),
       },
       { status: 400 }
     );
+  }
+
+  // Server-side 5-token weekly currency check BEFORE calling Gemini, Tavily, or Serper.dev
+  // Admin and full 3-key BYOK users are exempt from the token limit.
+  let tokenBalance: TokenBalanceInfo | undefined;
+  let tokenRowId: string | null = null;
+  let pendingUsedAfterDeduction = 0;
+  let pendingResetAt: string | null = null;
+
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() ?? "";
+  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() ?? "";
+
+  const serverSupabase =
+    supabaseUrl && supabaseAnonKey
+      ? createClient(supabaseUrl, supabaseAnonKey, {
+          auth: { persistSession: false, autoRefreshToken: false },
+        })
+      : null;
+
+  if (!isAdminRequest && !usingByok) {
+    if (!/^[0-9]{6}$/.test(accessCode)) {
+      return NextResponse.json<InvestigateResponse>(
+        {
+          status: "CODE_DEACTIVATED",
+          message: AUTH_MESSAGES.invalidCode,
+          providerUsed: "none",
+          failoverTriggered: false,
+          providerErrors: [],
+          queriesConstructed: [],
+          queriesExecuted: [],
+          totalSourcesRetrieved: 0,
+          uniqueSourcesAnalyzed: 0,
+          intersections: [],
+          refinementSuggestions: [],
+          creditsDelta: { tavily: 0, serper: 0, gemini: 0 },
+          usedByok: false,
+          executedAt: new Date().toISOString(),
+        },
+        { status: 401 }
+      );
+    }
+
+    if (!serverSupabase) {
+      return NextResponse.json<InvestigateResponse>(
+        {
+          status: "TOKEN_EXHAUSTED",
+          message:
+            "Token verification service is not configured. Provide all 3 personal API keys to continue.",
+          providerUsed: "none",
+          failoverTriggered: false,
+          providerErrors: [],
+          queriesConstructed: [],
+          queriesExecuted: [],
+          totalSourcesRetrieved: 0,
+          uniqueSourcesAnalyzed: 0,
+          intersections: [],
+          refinementSuggestions: [],
+          creditsDelta: { tavily: 0, serper: 0, gemini: 0 },
+          usedByok: false,
+          executedAt: new Date().toISOString(),
+        },
+        { status: 503 }
+      );
+    }
+
+    const { data: codeRow, error: codeErr } = await serverSupabase
+      .from("access_codes")
+      .select("id, code, is_active, tokens_used, quota_reset_at")
+      .eq("code", accessCode)
+      .maybeSingle();
+
+    if (codeErr) {
+      return NextResponse.json<InvestigateResponse>(
+        {
+          status: "GEMINI_ERROR",
+          message: `Could not verify weekly token balance (${codeErr.message}).`,
+          providerUsed: "none",
+          failoverTriggered: false,
+          providerErrors: [],
+          queriesConstructed: [],
+          queriesExecuted: [],
+          totalSourcesRetrieved: 0,
+          uniqueSourcesAnalyzed: 0,
+          intersections: [],
+          refinementSuggestions: [],
+          creditsDelta: { tavily: 0, serper: 0, gemini: 0 },
+          usedByok: false,
+          executedAt: new Date().toISOString(),
+        },
+        { status: 500 }
+      );
+    }
+
+    if (!codeRow || !codeRow.is_active) {
+      return NextResponse.json<InvestigateResponse>(
+        {
+          status: "CODE_DEACTIVATED",
+          message: AUTH_MESSAGES.deactivatedCode,
+          providerUsed: "none",
+          failoverTriggered: false,
+          providerErrors: [],
+          queriesConstructed: [],
+          queriesExecuted: [],
+          totalSourcesRetrieved: 0,
+          uniqueSourcesAnalyzed: 0,
+          intersections: [],
+          refinementSuggestions: [],
+          creditsDelta: { tavily: 0, serper: 0, gemini: 0 },
+          usedByok: false,
+          executedAt: new Date().toISOString(),
+        },
+        { status: 403 }
+      );
+    }
+
+    const now = new Date();
+    const rawResetAt = codeRow.quota_reset_at as string | null;
+    const isExpired = rawResetAt
+      ? now.getTime() >= new Date(rawResetAt).getTime()
+      : false;
+
+    const effectiveUsed = isExpired
+      ? 0
+      : Math.max(0, Number(codeRow.tokens_used ?? 0));
+    const effectiveResetAt = isExpired ? null : rawResetAt;
+    const remaining = Math.max(0, WEEKLY_TOKEN_LIMIT - effectiveUsed);
+
+    if (isExpired) {
+      await serverSupabase
+        .from("access_codes")
+        .update({ tokens_used: 0, quota_reset_at: null })
+        .eq("id", codeRow.id);
+    }
+
+    tokenBalance = {
+      tokensUsed: effectiveUsed,
+      tokensLimit: WEEKLY_TOKEN_LIMIT,
+      tokensRemaining: remaining,
+      quotaResetAt: effectiveResetAt,
+    };
+
+    if (remaining < tokenCost) {
+      return NextResponse.json<InvestigateResponse>(
+        {
+          status: "TOKEN_EXHAUSTED",
+          message: `Insufficient weekly tokens (${remaining} / ${WEEKLY_TOKEN_LIMIT} left; this search requires ${tokenCost}). Add your own Gemini, Tavily, and Serper.dev API keys for unlimited access.`,
+          providerUsed: "none",
+          failoverTriggered: false,
+          providerErrors: [],
+          queriesConstructed: [],
+          queriesExecuted: [],
+          totalSourcesRetrieved: 0,
+          uniqueSourcesAnalyzed: 0,
+          intersections: [],
+          refinementSuggestions: [],
+          creditsDelta: { tavily: 0, serper: 0, gemini: 0 },
+          tokenBalance,
+          usedByok: false,
+          executedAt: new Date().toISOString(),
+        },
+        { status: 402 }
+      );
+    }
+
+    tokenRowId = String(codeRow.id);
+    pendingUsedAfterDeduction = effectiveUsed + tokenCost;
+    pendingResetAt =
+      effectiveResetAt ??
+      new Date(
+        now.getTime() + TOKEN_RESET_DAYS * 24 * 60 * 60 * 1000
+      ).toISOString();
   }
 
   const queriesConstructed = buildInvestigationQueries({
@@ -669,7 +875,7 @@ export async function POST(req: NextRequest) {
         ? "mixed"
         : Array.from(providersThatSucceeded)[0];
 
-  // Total exhaustion fallback when zero providers succeeded
+  // Total exhaustion fallback when zero providers succeeded (no tokens deducted)
   if (providersThatSucceeded.size === 0) {
     return NextResponse.json<InvestigateResponse>({
       status: "ALL_PROVIDERS_EXHAUSTED",
@@ -686,8 +892,28 @@ export async function POST(req: NextRequest) {
       intersections: [],
       refinementSuggestions: [],
       creditsDelta,
+      tokenBalance,
+      usedByok: usingByok,
       executedAt: new Date().toISOString(),
     });
+  }
+
+  // Deduct weekly tokens ONLY when live search actually succeeded for a non-BYOK code user
+  if (tokenRowId && serverSupabase) {
+    await serverSupabase
+      .from("access_codes")
+      .update({
+        tokens_used: pendingUsedAfterDeduction,
+        quota_reset_at: pendingResetAt,
+      })
+      .eq("id", tokenRowId);
+
+    tokenBalance = {
+      tokensUsed: pendingUsedAfterDeduction,
+      tokensLimit: WEEKLY_TOKEN_LIMIT,
+      tokensRemaining: Math.max(0, WEEKLY_TOKEN_LIMIT - pendingUsedAfterDeduction),
+      quotaResetAt: pendingResetAt,
+    };
   }
 
   // Deduplicate documents by canonical URL
@@ -717,6 +943,8 @@ export async function POST(req: NextRequest) {
       intersections: [],
       refinementSuggestions: [],
       creditsDelta,
+      tokenBalance,
+      usedByok: usingByok,
       executedAt: new Date().toISOString(),
     });
   }
@@ -739,6 +967,8 @@ export async function POST(req: NextRequest) {
         `Broaden the clue keywords or expand the date window to capture older filings.`,
       ],
       creditsDelta,
+      tokenBalance,
+      usedByok: usingByok,
       executedAt: new Date().toISOString(),
     });
   }
@@ -840,6 +1070,8 @@ export async function POST(req: NextRequest) {
         intersections: [],
         refinementSuggestions: [],
         creditsDelta,
+        tokenBalance,
+        usedByok: usingByok,
         executedAt: new Date().toISOString(),
       });
     }
@@ -919,6 +1151,8 @@ export async function POST(req: NextRequest) {
               `Remove narrow keyword constraints or switch to Official & Primary Records for direct filings.`,
             ],
       creditsDelta,
+      tokenBalance,
+      usedByok: usingByok,
       executedAt: new Date().toISOString(),
     });
   } catch (err) {
@@ -939,6 +1173,8 @@ export async function POST(req: NextRequest) {
       intersections: [],
       refinementSuggestions: [],
       creditsDelta,
+      tokenBalance,
+      usedByok: usingByok,
       executedAt: new Date().toISOString(),
     });
   }

@@ -18,14 +18,21 @@ CREATE TABLE IF NOT EXISTS public.admin_account (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- 2. 6-Digit Access Codes
+-- 2. 6-Digit Access Codes (with 5-token weekly currency)
 CREATE TABLE IF NOT EXISTS public.access_codes (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   code CHAR(6) NOT NULL UNIQUE CHECK (code ~ '^[0-9]{6}$'),
   label TEXT NOT NULL DEFAULT '',
   is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  tokens_used INTEGER NOT NULL DEFAULT 0,
+  quota_reset_at TIMESTAMPTZ NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Migration helper for existing databases:
+ALTER TABLE public.access_codes
+  ADD COLUMN IF NOT EXISTS tokens_used INTEGER NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS quota_reset_at TIMESTAMPTZ NULL;
 
 CREATE INDEX IF NOT EXISTS idx_access_codes_code ON public.access_codes (code);
 

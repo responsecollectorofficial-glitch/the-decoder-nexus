@@ -21,6 +21,7 @@ import {
   saveSettings,
 } from "@/lib/storage";
 import {
+  computeTokenBalance,
   deleteAdminCaseDossier,
   deleteAdminCaseFolder,
   listAdminCaseDossiers,
@@ -31,6 +32,7 @@ import {
   validateAccessCode,
 } from "@/lib/supabase";
 import type {
+  ApiKeysConfig,
   AppSettings,
   AuthSession,
   CaseFolder,
@@ -39,6 +41,7 @@ import type {
   ProofIntersection,
   SavedProofCard,
   TabId,
+  TokenBalanceInfo,
 } from "@/lib/types";
 import { AccessGate } from "./AccessGate";
 import { CaseBoardView } from "./CaseBoardView";
@@ -56,6 +59,7 @@ export function AppShell() {
   const [settings, setSettings] = useState<AppSettings>(createDefaultSettings);
   const [folders, setFolders] = useState<CaseFolder[]>([createDefaultFolder()]);
   const [savedCards, setSavedCards] = useState<SavedProofCard[]>([]);
+  const [tokenBalance, setTokenBalance] = useState<TokenBalanceInfo | null>(null);
   const [adminSyncLoading, setAdminSyncLoading] = useState(false);
   const [adminSyncError, setAdminSyncError] = useState<string | null>(null);
 
@@ -104,11 +108,18 @@ export function AppShell() {
     setSavedCards(loadCards());
   }, []);
 
-  const forceDeactivatedLogout = useCallback(() => {
+  const hasFullByok = Boolean(
+    settings.apiKeys.geminiKey.trim() &&
+      settings.apiKeys.tavilyKey.trim() &&
+      settings.apiKeys.serperKey.trim()
+  );
+
+  const forceDeactivatedLogout = useCallback((message?: string) => {
     clearAuthSession();
     setAuthSession(null);
+    setTokenBalance(null);
     setActiveTab("investigate");
-    setGateNotice(AUTH_MESSAGES.deactivatedCode);
+    setGateNotice(message || AUTH_MESSAGES.deactivatedCode);
     setAdminSyncError(null);
     setFolders([createDefaultFolder()]);
     setSavedCards([]);
@@ -127,6 +138,9 @@ export function AppShell() {
       if (outcome.status === "deactivated" || outcome.status === "invalid") {
         forceDeactivatedLogout();
         return false;
+      }
+      if (outcome.status === "active") {
+        setTokenBalance(computeTokenBalance(outcome.record));
       }
       // Keep session intact on transient network errors; logout only when confirmed inactive/deleted
       return true;
@@ -158,9 +172,17 @@ export function AppShell() {
       setGateNotice(null);
       setActiveTab("investigate");
       if (session.role === "admin") {
+        setTokenBalance(null);
         void loadAdminBoard();
       } else {
         loadLocalBoard();
+        if (session.code) {
+          void validateAccessCode(session.code).then((outcome) => {
+            if (outcome.status === "active") {
+              setTokenBalance(computeTokenBalance(outcome.record));
+            }
+          });
+        }
       }
       showToast(
         session.role === "admin"
@@ -174,6 +196,7 @@ export function AppShell() {
   const handleLogout = useCallback(() => {
     clearAuthSession();
     setAuthSession(null);
+    setTokenBalance(null);
     setActiveTab("investigate");
     setGateNotice(null);
     setAdminSyncError(null);
@@ -183,8 +206,8 @@ export function AppShell() {
 
   const handleSelectTab = useCallback(
     (tab: TabId) => {
-      // Strict role separation: regular code users can never enter Settings & Quotas
-      if (tab === "settings" && authSession?.role !== "admin") {
+      // Admin always has Settings & Quotas; visitors unlock Usage & Quotas once all 3 BYOK keys are saved
+      if (tab === "settings" && authSession?.role !== "admin" && !hasFullByok) {
         return;
       }
       setActiveTab(tab);
@@ -192,7 +215,26 @@ export function AppShell() {
         void verifyCodeSessionStillActive(authSession);
       }
     },
-    [authSession, verifyCodeSessionStillActive]
+    [authSession, hasFullByok, verifyCodeSessionStillActive]
+  );
+
+  const handleSaveByokKeys = useCallback(
+    (keys: ApiKeysConfig) => {
+      setSettings((prev) => {
+        const next: AppSettings = {
+          ...prev,
+          apiKeys: {
+            geminiKey: keys.geminiKey.trim(),
+            tavilyKey: keys.tavilyKey.trim(),
+            serperKey: keys.serperKey.trim(),
+          },
+        };
+        saveSettings(next);
+        return next;
+      });
+      showToast("Personal API keys saved locally. Unlimited BYOK mode unlocked.");
+    },
+    [showToast]
   );
 
   const handleBeforeInvestigate = useCallback(async (): Promise<boolean> => {
@@ -481,6 +523,7 @@ export function AppShell() {
   }, []);
 
   const isAdmin = authSession?.role === "admin";
+  const canViewQuotas = isAdmin || hasFullByok;
 
   return (
     <div className="min-h-screen flex flex-col bg-paper text-ink">
@@ -492,6 +535,8 @@ export function AppShell() {
         lastFailoverActive={lastFailoverActive}
         lastProviderUsed={lastProviderUsed}
         authSession={authSession}
+        hasFullByok={hasFullByok}
+        tokenBalance={tokenBalance}
         onLogout={handleLogout}
       />
 
@@ -524,9 +569,15 @@ export function AppShell() {
             onRemoveSaved={handleRemoveCard}
             onPivotEntity={handlePivotEntity}
             onApplyCredits={handleApplyCredits}
-            onOpenSettings={isAdmin ? () => handleSelectTab("settings") : undefined}
+            onSaveByokKeys={handleSaveByokKeys}
+            onOpenSettings={canViewQuotas ? () => handleSelectTab("settings") : undefined}
             onBeforeInvestigate={handleBeforeInvestigate}
             isAdmin={isAdmin}
+            hasFullByok={hasFullByok}
+            accessCode={authSession.code}
+            tokenBalance={tokenBalance}
+            onTokenBalanceUpdate={setTokenBalance}
+            onCodeDeactivated={forceDeactivatedLogout}
             onRunComplete={handleRunComplete}
           />
         ) : activeTab === "case-board" ? (
@@ -544,8 +595,9 @@ export function AppShell() {
             onRemoveCard={handleRemoveCard}
             onPivotToInvestigate={handlePivotEntity}
           />
-        ) : isAdmin ? (
+        ) : canViewQuotas ? (
           <SettingsView
+            isAdmin={isAdmin}
             settings={settings}
             onUpdateSettings={updateSettings}
             onApplyCredits={handleApplyCredits}
@@ -566,8 +618,14 @@ export function AppShell() {
             onRemoveSaved={handleRemoveCard}
             onPivotEntity={handlePivotEntity}
             onApplyCredits={handleApplyCredits}
+            onSaveByokKeys={handleSaveByokKeys}
             onBeforeInvestigate={handleBeforeInvestigate}
             isAdmin={false}
+            hasFullByok={false}
+            accessCode={authSession.code}
+            tokenBalance={tokenBalance}
+            onTokenBalanceUpdate={setTokenBalance}
+            onCodeDeactivated={forceDeactivatedLogout}
             onRunComplete={handleRunComplete}
           />
         )}

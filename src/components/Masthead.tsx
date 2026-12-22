@@ -10,7 +10,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { BRAND } from "@/lib/constants";
-import type { AppSettings, AuthSession, TabId } from "@/lib/types";
+import type { AppSettings, AuthSession, TabId, TokenBalanceInfo } from "@/lib/types";
 
 interface MastheadProps {
   activeTab: TabId;
@@ -20,6 +20,8 @@ interface MastheadProps {
   lastFailoverActive: boolean;
   lastProviderUsed: "tavily" | "serper" | "mixed" | "none" | null;
   authSession: AuthSession | null;
+  hasFullByok: boolean;
+  tokenBalance: TokenBalanceInfo | null;
   onLogout: () => void;
 }
 
@@ -143,11 +145,14 @@ export function Masthead({
   lastFailoverActive,
   lastProviderUsed,
   authSession,
+  hasFullByok,
+  tokenBalance,
   onLogout,
 }: MastheadProps) {
   const pill = deriveStatusPill(settings, lastFailoverActive, lastProviderUsed);
   const isAdmin = authSession?.role === "admin";
   const isAuthenticated = Boolean(authSession);
+  const canViewQuotas = isAdmin || hasFullByok;
 
   const pillClasses =
     pill.tone === "ready"
@@ -176,8 +181,14 @@ export function Masthead({
       icon: BookMarked,
       badge: savedCount > 0 ? savedCount : undefined,
     },
-    ...(isAdmin
-      ? [{ id: "settings" as TabId, label: "Settings & Quotas", icon: Settings }]
+    ...(canViewQuotas
+      ? [
+          {
+            id: "settings" as TabId,
+            label: isAdmin ? "Settings & Quotas" : "Usage & Quotas",
+            icon: Settings,
+          },
+        ]
       : []),
   ];
 
@@ -213,8 +224,8 @@ export function Masthead({
 
           {isAuthenticated && (
             <div className="flex flex-wrap items-center gap-2 self-start sm:self-end">
-              {/* Live API Status Pill (Admin Only — Code users never see API keys/quotas) */}
-              {isAdmin && (
+              {/* Live API Status Pill (Admin or full BYOK visitor) */}
+              {canViewQuotas && (
                 <button
                   type="button"
                   onClick={() => onSelectTab("settings")}
@@ -222,8 +233,25 @@ export function Masthead({
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 border rounded-sm text-xs font-medium transition-colors hover:opacity-90 ${pillClasses}`}
                 >
                   <PillIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span className="whitespace-nowrap">{pill.label}</span>
+                  <span className="whitespace-nowrap">
+                    {!isAdmin && hasFullByok ? "BYOK Unlimited" : pill.label}
+                  </span>
                 </button>
+              )}
+
+              {/* Visitor Weekly Token Pill */}
+              {!isAdmin && !hasFullByok && tokenBalance && (
+                <span
+                  className={`inline-flex items-center px-2.5 py-1.5 border rounded-sm font-mono text-[11px] font-semibold ${
+                    tokenBalance.tokensRemaining < 2
+                      ? "bg-crimson-bg text-crimson border-crimson-border"
+                      : tokenBalance.tokensRemaining === 2
+                        ? "bg-amberwarn-bg text-amberwarn border-amberwarn-border"
+                        : "bg-verified-bg text-verified border-verified-border"
+                  }`}
+                >
+                  {tokenBalance.tokensRemaining} / {tokenBalance.tokensLimit} Tokens
+                </span>
               )}
 
               {/* Active Role Badge */}

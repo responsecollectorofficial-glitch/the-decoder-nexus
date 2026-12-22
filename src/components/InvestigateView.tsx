@@ -14,12 +14,16 @@ import {
   X,
 } from "lucide-react";
 import {
+  DEEP_TOKEN_COST,
   MONTH_OPTIONS,
+  STANDARD_TOKEN_COST,
   SUGGESTED_CLUE_KEYWORDS,
+  WEEKLY_TOKEN_LIMIT,
   buildYearOptions,
 } from "@/lib/constants";
 import { buildBooleanOrGroup, normalizeKeywords } from "@/lib/query-builder";
 import type {
+  ApiKeysConfig,
   AppSettings,
   CaseFolder,
   CreditsDelta,
@@ -28,7 +32,9 @@ import type {
   ProofIntersection,
   SavedProofCard,
   SourceScope,
+  TokenBalanceInfo,
 } from "@/lib/types";
+import { ByokPanel } from "./ByokPanel";
 import { ProofCard } from "./ProofCard";
 import { QueryAccordion } from "./QueryAccordion";
 import { ServiceLimitNotice } from "./ServiceLimitNotice";
@@ -49,9 +55,15 @@ interface InvestigateViewProps {
   onRemoveSaved: (cardId: string) => void;
   onPivotEntity: (name: string, slot: "A" | "B") => void;
   onApplyCredits: (delta: CreditsDelta) => void;
+  onSaveByokKeys: (keys: ApiKeysConfig) => void;
   onOpenSettings?: () => void;
   onBeforeInvestigate?: () => Promise<boolean>;
   isAdmin?: boolean;
+  hasFullByok?: boolean;
+  accessCode?: string;
+  tokenBalance?: TokenBalanceInfo | null;
+  onTokenBalanceUpdate?: (bal: TokenBalanceInfo) => void;
+  onCodeDeactivated?: (message: string) => void;
   onRunComplete: (res: InvestigateResponse) => void;
 }
 
@@ -106,9 +118,15 @@ export function InvestigateView({
   onRemoveSaved,
   onPivotEntity,
   onApplyCredits,
+  onSaveByokKeys,
   onOpenSettings,
   onBeforeInvestigate,
   isAdmin = false,
+  hasFullByok = false,
+  accessCode,
+  tokenBalance = null,
+  onTokenBalanceUpdate,
+  onCodeDeactivated,
   onRunComplete,
 }: InvestigateViewProps) {
   const [keywords, setKeywords] = useState<string[]>([
@@ -121,6 +139,16 @@ export function InvestigateView({
   const [dateWindow, setDateWindow] = useState<DateWindow>(INITIAL_DATE_WINDOW);
   const [sourceScope, setSourceScope] = useState<SourceScope>("official");
   const [maxQueries, setMaxQueries] = useState<2 | 3>(2);
+  const [showManualByok, setShowManualByok] = useState(false);
+
+  const selectedTokenCost =
+    maxQueries === 3 ? DEEP_TOKEN_COST : STANDARD_TOKEN_COST;
+  const remainingTokens = tokenBalance?.tokensRemaining ?? WEEKLY_TOKEN_LIMIT;
+  const isTokenLimited = !isAdmin && !hasFullByok;
+  const insufficientForSelected =
+    isTokenLimited && remainingTokens < selectedTokenCost;
+  const insufficientForAny =
+    isTokenLimited && remainingTokens < STANDARD_TOKEN_COST;
 
   const [isLoading, setIsLoading] = useState(false);
   const [activeStep, setActiveStep] = useState<1 | 2 | 3>(1);
@@ -209,6 +237,20 @@ export function InvestigateView({
       ? commitKeywordDraft(keywordDraft)
       : keywords;
 
+    if (insufficientForSelected && mode === "standard") {
+      setValidationError(
+        `Insufficient weekly tokens (${remainingTokens} / ${WEEKLY_TOKEN_LIMIT} remaining; this mode requires ${selectedTokenCost}). Enter your own 3 API keys below for unlimited access.`
+      );
+      return;
+    }
+
+    if (isTokenLimited && mode === "deeper" && remainingTokens < STANDARD_TOKEN_COST) {
+      setValidationError(
+        `Insufficient weekly tokens (${remainingTokens} / ${WEEKLY_TOKEN_LIMIT} remaining). Enter your own 3 API keys below for unlimited access.`
+      );
+      return;
+    }
+
     // Live access code verification before running investigation
     if (onBeforeInvestigate) {
       const allowed = await onBeforeInvestigate();
@@ -233,10 +275,21 @@ export function InvestigateView({
           failoverOrder: settings.failoverOrder,
           apiKeys: settings.apiKeys,
           mode,
+          authRole: isAdmin ? "admin" : "code",
+          accessCode: isAdmin ? undefined : accessCode,
         }),
       });
 
       const data = (await res.json()) as InvestigateResponse;
+
+      if (data.tokenBalance && onTokenBalanceUpdate) {
+        onTokenBalanceUpdate(data.tokenBalance);
+      }
+
+      if (data.status === "CODE_DEACTIVATED") {
+        onCodeDeactivated?.(data.message || "Code deactivated by the admin. Contact thedecoderjournal@gmail.com.");
+        return;
+      }
 
       if (data.creditsDelta) {
         onApplyCredits(data.creditsDelta);
@@ -293,6 +346,91 @@ export function InvestigateView({
     <div className="space-y-8">
       {/* Centered Editorial Research Desk */}
       <section className="max-w-4xl mx-auto">
+        {/* Visitor Weekly Token Balance Banner (6-digit code users) */}
+        {!isAdmin && (
+          <div
+            className={`mb-5 px-4 py-3 border rounded-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs ${
+              hasFullByok
+                ? "bg-verified-bg border-verified-border text-verified"
+                : remainingTokens < STANDARD_TOKEN_COST
+                  ? "bg-crimson-bg border-crimson-border text-crimson"
+                  : remainingTokens === STANDARD_TOKEN_COST
+                    ? "bg-amberwarn-bg border-amberwarn-border text-amberwarn"
+                    : "bg-navy-soft border-rule-strong text-ink"
+            }`}
+          >
+            {hasFullByok ? (
+              <p className="font-semibold">
+                BYOK Unlimited Active — Using your personal Gemini, Tavily, and Serper.dev keys (server tokens untouched)
+              </p>
+            ) : (
+              <p className="font-mono font-semibold">
+                Weekly Balance: {remainingTokens} / {WEEKLY_TOKEN_LIMIT} Tokens (Standard: {STANDARD_TOKEN_COST} • Deep: {DEEP_TOKEN_COST})
+              </p>
+            )}
+
+            <div className="flex items-center gap-3 shrink-0">
+              {!hasFullByok && tokenBalance?.quotaResetAt && (
+                <span className="font-mono text-[11px] opacity-85">
+                  Resets{" "}
+                  {new Date(tokenBalance.quotaResetAt).toLocaleDateString("en-IN", {
+                    day: "2-digit",
+                    month: "short",
+                    year: "numeric",
+                  })}
+                </span>
+              )}
+              {hasFullByok && onOpenSettings ? (
+                <button
+                  type="button"
+                  onClick={onOpenSettings}
+                  className="font-semibold underline underline-offset-2"
+                >
+                  Usage &amp; Quotas
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setShowManualByok((v) => !v)}
+                  className="font-semibold text-navy underline underline-offset-2"
+                >
+                  {showManualByok ? "Hide API Key Form" : "Use your own API keys"}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Exhausted or Voluntary BYOK Panel */}
+        {!isAdmin && !hasFullByok && (insufficientForSelected || showManualByok) && (
+          <div className="mb-6">
+            <ByokPanel
+              apiKeys={settings.apiKeys}
+              onSaveKeys={(keys) => {
+                onSaveByokKeys(keys);
+                setShowManualByok(false);
+                setValidationError(null);
+              }}
+              heading={
+                insufficientForAny
+                  ? remainingTokens === 1
+                    ? "1 Token Left — Insufficient for Another Server Search"
+                    : "Weekly Server Tokens Exhausted (0 / 5 Remaining)"
+                  : insufficientForSelected
+                    ? `Deep Search Needs ${DEEP_TOKEN_COST} Tokens (${remainingTokens} Left)`
+                    : "Bring Your Own API Keys (Unlimited Access)"
+              }
+              subtitle={
+                insufficientForAny
+                  ? "Standard requires 2 tokens and Deep requires 3 tokens. Choose an option below to continue:"
+                  : insufficientForSelected
+                    ? "Switch back to Standard (2 Tokens), enter your own 3 API keys for unlimited runs, or wait for Subscriber Pro:"
+                    : "Paste all three keys below to unlock unlimited searches and the personal Usage & Quotas meter:"
+              }
+            />
+          </div>
+        )}
+
         <div className="mb-5 text-center sm:text-left">
           <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-navy font-semibold">
             Research Desk · Public Record Cross-Examination
@@ -600,15 +738,17 @@ export function InvestigateView({
             <div className="border-t border-rule pt-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
                 <span className="block text-xs font-semibold uppercase tracking-wider text-ink mb-1.5">
-                  Search Budget · Max Queries per Run
+                  Investigation Mode &amp; Search Budget
                 </span>
                 <div
                   role="radiogroup"
-                  aria-label="Max Queries per Run"
+                  aria-label="Investigation Mode"
                   className="inline-flex border border-rule-strong rounded-sm overflow-hidden bg-paper"
                 >
                   {([2, 3] as const).map((n) => {
                     const active = maxQueries === n;
+                    const cost = n === 3 ? DEEP_TOKEN_COST : STANDARD_TOKEN_COST;
+                    const modeLabel = n === 2 ? "Standard" : "Deep";
                     return (
                       <button
                         key={n}
@@ -622,7 +762,8 @@ export function InvestigateView({
                             : "text-ink-muted hover:text-ink hover:bg-surface"
                         }`}
                       >
-                        {n} Queries {n === 2 ? "(Default)" : "(+Independent)"}
+                        {modeLabel} · {n} Queries
+                        {!isAdmin && !hasFullByok ? ` (${cost} Tokens)` : ""}
                       </button>
                     );
                   })}
@@ -631,10 +772,12 @@ export function InvestigateView({
 
               <div className="sm:text-right">
                 <span className="block text-[10px] font-mono uppercase tracking-wider text-ink-subtle">
-                  Estimated Credit Cost
+                  {!isAdmin && !hasFullByok ? "Token Cost for This Run" : "Estimated Credit Cost"}
                 </span>
                 <span className="font-mono text-sm font-semibold text-ink">
-                  {maxQueries} Search Credit{maxQueries > 1 ? "s" : ""} · 1 Gemini Run
+                  {!isAdmin && !hasFullByok
+                    ? `${selectedTokenCost} Weekly Token${selectedTokenCost > 1 ? "s" : ""} · ${maxQueries} Search Credits`
+                    : `${maxQueries} Search Credit${maxQueries > 1 ? "s" : ""} · 1 Gemini Run`}
                 </span>
               </div>
             </div>
@@ -690,18 +833,24 @@ export function InvestigateView({
 
             <button
               type="submit"
-              disabled={isLoading}
-              className="inline-flex items-center justify-center gap-2 px-6 py-2.5 text-sm font-semibold text-white bg-navy hover:bg-navy-hover disabled:opacity-65 disabled:cursor-not-allowed rounded-sm shadow-sm transition-colors"
+              disabled={isLoading || insufficientForSelected}
+              className="inline-flex items-center justify-center gap-2 px-6 py-2.5 text-sm font-semibold text-white bg-navy hover:bg-navy-hover disabled:opacity-55 disabled:cursor-not-allowed rounded-sm shadow-sm transition-colors"
             >
               {isLoading ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
                   Investigating…
                 </>
+              ) : insufficientForSelected ? (
+                <>
+                  <Search className="w-4 h-4" aria-hidden="true" />
+                  Insufficient Tokens ({remainingTokens} Left)
+                </>
               ) : (
                 <>
                   <Search className="w-4 h-4" aria-hidden="true" />
                   Find Verified Intersections
+                  {!isAdmin && !hasFullByok ? ` (${selectedTokenCost} Tokens)` : ""}
                 </>
               )}
             </button>
@@ -770,6 +919,19 @@ export function InvestigateView({
                 )}
               </div>
             </div>
+          )}
+
+          {/* Token Exhausted Notice */}
+          {result.status === "TOKEN_EXHAUSTED" && !isAdmin && !hasFullByok && (
+            <ByokPanel
+              apiKeys={settings.apiKeys}
+              onSaveKeys={(keys) => {
+                onSaveByokKeys(keys);
+                setResult(null);
+              }}
+              heading="Server Token Limit Reached"
+              subtitle={result.message}
+            />
           )}
 
           {/* Total Exhaustion Fallback */}

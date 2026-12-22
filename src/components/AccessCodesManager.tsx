@@ -11,6 +11,7 @@ import {
   Trash2,
 } from "lucide-react";
 import {
+  computeTokenBalance,
   createAccessCode,
   deleteAccessCode,
   isSupabaseConfigured,
@@ -275,6 +276,7 @@ export function AccessCodesManager() {
                     <th className="px-4 py-2.5 font-semibold">Code</th>
                     <th className="px-4 py-2.5 font-semibold">Label</th>
                     <th className="px-4 py-2.5 font-semibold">Status</th>
+                    <th className="px-4 py-2.5 font-semibold">Weekly Tokens</th>
                     <th className="px-4 py-2.5 font-semibold">Created Date</th>
                     <th className="px-4 py-2.5 font-semibold text-right">
                       Actions
@@ -285,6 +287,7 @@ export function AccessCodesManager() {
                   {codes.map((item) => {
                     const isBusy = busyId === item.id;
                     const confirming = confirmDeleteId === item.id;
+                    const bal = computeTokenBalance(item);
                     return (
                       <tr key={item.id} className="hover:bg-paper/40">
                         <td className="px-4 py-3 font-mono text-sm font-semibold tracking-widest text-ink">
@@ -305,6 +308,28 @@ export function AccessCodesManager() {
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold bg-crimson-bg text-crimson border border-crimson-border rounded-sm">
                               <ShieldOff className="w-3 h-3" />
                               Deactivated
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 font-mono text-[11px] whitespace-nowrap">
+                          <span
+                            className={`font-semibold ${
+                              bal.tokensRemaining < 2
+                                ? "text-crimson"
+                                : bal.tokensRemaining === 2
+                                  ? "text-amberwarn"
+                                  : "text-verified"
+                            }`}
+                          >
+                            {bal.tokensRemaining} / {bal.tokensLimit}
+                          </span>
+                          {bal.quotaResetAt && (
+                            <span className="block text-[10px] text-ink-subtle">
+                              Resets{" "}
+                              {new Date(bal.quotaResetAt).toLocaleDateString("en-IN", {
+                                day: "2-digit",
+                                month: "short",
+                              })}
                             </span>
                           )}
                         </td>
