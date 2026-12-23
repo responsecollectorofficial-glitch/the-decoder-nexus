@@ -1,29 +1,53 @@
 # dependencies
 /node_modules
+**/node_modules/
 /.pnp
 .pnp.js
 .yarn/install-state.gz
 
 # testing
 /coverage
+.pytest_cache/
+__pycache__/
+*.py[cod]
 
 # next.js
 /.next/
 /out/
 
-# production
+# production / desktop builds
 /build
+/dist/
+**/dist/
+/target/
+**/target/
+desktop/src-tauri/target/
+
+# python virtual environments
+.venv/
+venv/
+**/venv/
+
+# local vaults, databases & portable case packages
+*.sqlite
+*.sqlite3
+*.sqlite*
+*.db-wal
+*.db-shm
+*.dnx
+*.dnx.zip
 
 # misc
 .DS_Store
 *.pem
+Thumbs.db
 
 # debug
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 
-# local env files
+# local env files (NEVER commit secrets)
 .env*.local
 .env
 

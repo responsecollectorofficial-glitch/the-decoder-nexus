@@ -1,0 +1,46 @@
+{
+  "product": "The Decoder™ Nexus Desktop (Pro)",
+  "tagline": "Veritas Sine Timore • Truth Without Fear",
+  "canonicalWebHub": "https://thedecodernexus.vercel.app",
+  "status": "PRE_RELEASE_PLACEHOLDER",
+  "signingStatus": "UNSIGNED_BUILD_PENDING_CERTIFICATE",
+  "latestVersion": "0.1.0-alpha.1",
+  "channel": "desktop-pro-early-access",
+  "notes": "Placeholder release manifest until a signed Windows installer is published. Never trust third-party mirrors or unverified checksums.",
+  "artifacts": [
+    {
+      "platform": "windows-x64",
+      "format": "msi",
+      "filename": "The-Decoder-Nexus-Pro_0.1.0-alpha.1_x64.msi",
+      "downloadUrl": null,
+      "sha256": null,
+      "sizeBytes": null,
+      "status": "PENDING_RELEASE_BUILD"
+    },
+    {
+      "platform": "windows-x64",
+      "format": "nsis",
+      "filename": "The-Decoder-Nexus-Pro_0.1.0-alpha.1_x64-setup.exe",
+      "downloadUrl": null,
+      "sha256": null,
+      "sizeBytes": null,
+      "status": "PENDING_RELEASE_BUILD"
+    }
+  ],
+  "requirements": {
+    "os": "Windows 11 (64-bit) — tuned for 8 GB RAM / Intel Core i5 class machines",
+    "ramMinGb": 8,
+    "storageFreeGb": 2,
+    "optionalComponents": [
+      "Tesseract OCR (eng + hin language packs)",
+      "Playwright Chromium (optional, for JS-rendered pagination/tables)"
+    ]
+  },
+  "changelog": [
+    {
+      "version": "0.1.0-alpha.1",
+      "date": "2026-12-23",
+      "summary": "Initial local-first Tauri + Python forensic worker suite, 4-layer discovery mesh, RAM stream-scan-discard PDF engine, SQLite WAL vault, .dnx portable packages, and editorial landing showcase."
+    }
+  ]
+}
