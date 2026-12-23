@@ -20,91 +20,97 @@ import releaseManifest from "../../releases/release-manifest.json";
 const PIPELINE_STEPS = [
   {
     num: "01",
-    title: "Brief & Scope",
-    detail: "Define target entities, Hindi/English transliteration variants, keywords, hop budget, and OFFICIAL_AUDIT_ONLY or COMPLETE_WEB track.",
+    title: "Frame the Question",
+    detail:
+      "Enter the people, companies, or departments you are researching, along with common spelling variations, Hindi or English terms, and key topics.",
     icon: Terminal,
   },
   {
     num: "02",
-    title: "4-Layer Discovery Mesh",
-    detail: "Multi-engine metasearch fan-out, public TLD wildcards, live outbound link-hopping spider, and deep pagination sweeping—no 10–20 site cap.",
+    title: "Wide Public-Record Search",
+    detail:
+      "Searches across official portals, court sites, news archives, and newly linked websites—never limiting your investigation to a tiny preset list.",
     icon: Network,
   },
   {
     num: "03",
-    title: "Dual-Track Collection",
-    detail: "Track A hunts tenders, corrigendums, gazettes, CAG/audit PDFs, affidavits & court orders. Track B clusters micro-mentions & news mirrors.",
+    title: "Two-Track Gathering",
+    detail:
+      "Track A focuses on tenders, notices, government orders, audit reports, and affidavits. Track B collects public statements and local reporting.",
     icon: FileSearch,
   },
   {
     num: "04",
-    title: "RAM Stream-Scan-Discard",
-    detail: "PDFs stream into a bounded RAM buffer, get SHA-256 fingerprinted, metadata-checked & OCR'd (eng+hin), then raw bytes are evicted immediately.",
+    title: "Fast, Light Document Reading",
+    detail:
+      "Reads PDFs and scanned pages (including English and Hindi) on your computer, records the key excerpts and fingerprint, and clears temporary files immediately.",
     icon: Cpu,
   },
   {
     num: "05",
-    title: "Graph & Contradiction Engine",
-    detail: "SimHash deduplication, tender-to-entity pivots, 2-hop/3-hop bridge detection, amendment diffing, and numeric claim-vs-record contradiction flags.",
+    title: "Connect the Dots",
+    detail:
+      "Groups duplicate wire copies so they are not overcounted, maps indirect connections between people and firms, and flags mismatched numbers or dates.",
     icon: GitBranch,
   },
   {
     num: "06",
     title: "Evidence Case Board",
-    detail: "Interactive Tier 1–3 Evidence Ledger, Timeline Rail, Forensic X-Ray Inspector Drawer, portable .dnx archives, and optional final-board sync.",
+    detail:
+      "Review graded evidence cards, a clear timeline of events, and printable case files—ready to back up a story, paper, or audit report.",
     icon: Scale,
   },
 ];
 
 const MATRIX_ROWS = [
   {
-    feature: "Search & Discovery Engine",
-    lite: "Frozen Tavily / Serper + Gemini 3 Flash flow (2–3 queries)",
-    pro: "Local 4-Layer Discovery Mesh + outbound spider + pagination",
+    feature: "Where It Runs",
+    lite: "Directly in your web browser—no installation needed",
+    pro: "Installed on your Windows computer for deeper research",
   },
   {
-    feature: "PDF Forensics & OCR",
-    lite: "Web snippet / raw text extraction",
-    pro: "RAM stream-scan-discard, metadata anomalies, Tesseract OCR (eng+hin)",
+    feature: "Scope of Search",
+    lite: "Focused quick checks across web and official pages",
+    pro: "Multi-step investigations following links and multi-page archives",
   },
   {
-    feature: "API Cost Ceiling",
-    lite: "5 weekly tokens per 6-digit code (or BYOK)",
-    pro: "100% local crawl/parse/OCR/graph; optional 1–2 bounded synthesis passes",
+    feature: "Reading PDFs & Scans",
+    lite: "Reviews web summaries and linked text",
+    pro: "Reads full PDFs, checks file details, and reads scanned pages",
   },
   {
-    feature: "Deduplication & Bridges",
-    lite: "Canonical URL dedup + Pivot Trail pills",
-    pro: "SimHash/fuzzy syndicate clustering + 2-hop/3-hop Bridge Detector",
+    feature: "Usage & Costs",
+    lite: "Free weekly allowance per access code (or your own keys)",
+    pro: "Runs locally on your laptop to keep outside usage near zero",
   },
   {
-    feature: "Vault & Portability",
-    lite: "Browser localStorage + Markdown / CSV / Print PDF",
-    pro: "Local SQLite WAL vault + SHA-256 verified .dnx case packages",
+    feature: "Connections & Duplicates",
+    lite: "Removes repeated links and lets you jump to new names",
+    pro: "Spots copy-paste news repeats and indirect 2- or 3-step links",
   },
   {
-    feature: "Supabase Boundary",
-    lite: "Auth, 6-digit codes, api_usage, Admin Case Board",
-    pro: "Strictly optional manual sync of finalized Case Board summary only",
+    feature: "Saving & Sharing",
+    lite: "Saved in your browser; export to notes, spreadsheet, or PDF",
+    pro: "Saved privately on your laptop as portable, verifiable case files",
   },
 ];
 
 const FAQS = [
   {
-    q: "Does Desktop (Pro) send my crawled URLs or PDFs to any cloud server?",
-    a: "No. Crawling, PDF streaming, OCR, metadata inspection, entity graphs, and X-Ray receipts stay strictly inside your local SQLite WAL vault. The optional Supabase sync exports only the sanitized, finalized Case Board summary after you explicitly preview and trigger it.",
+    q: "Does Desktop (Pro) send my research files to the internet?",
+    a: "No. Everything you search, read, organize, and save stays privately on your own computer. Online syncing is completely optional—only you can choose to share a finished summary of your Case Board.",
   },
   {
-    q: "Will a 500-PDF investigation fill up my 512 GB SSD?",
-    a: "No. The Stream-Scan-Discard engine reads PDF bytes inside a bounded RAM buffer (default 35 MB cap tuned for 8 GB RAM laptops), stores a lightweight Forensic X-Ray Receipt (SHA-256, page count, excerpts, anomalies), and evicts raw bytes immediately. Binaries are pinned to disk only for Tier-1 hits or when you click Pin / Save PDF Locally.",
+    q: "Will scanning hundreds of PDFs fill up my laptop storage?",
+    a: "No. Desktop (Pro) reads each document, saves a compact summary card with its source link and verification fingerprint, and immediately discards the heavy file. Full PDFs are kept only for top primary records or files you choose to save.",
   },
   {
-    q: "What happens if a government portal times out or shows a CAPTCHA?",
-    a: "Per-domain circuit breakers isolate the slow or blocked domain so the rest of the investigation never crashes. Blocked domains land in the Block / CAPTCHA Queue where you can solve them once in a mini-window or skip the domain.",
+    q: "What if a government website is slow or asks for a security check?",
+    a: "The tool sets that single website aside and keeps working through the rest of your research. Later, you can open the paused site yourself, clear the check once, or skip it completely.",
   },
   {
-    q: "Why are the installer download links marked Pending Release Build?",
-    a: "The Decoder™ Nexus Desktop (Pro) ships strictly with verified SHA-256 checksums. Until a signed Windows installer is built and published, this manifest intentionally holds placeholder slots rather than fake links or unverified hashes.",
+    q: "Why does the installer say Pending Release Build?",
+    a: "We only publish official downloads accompanied by verified security fingerprints. Until the signed Windows installer is finalized, this section holds clearly marked placeholders instead of unverified links.",
   },
 ];
 
@@ -142,13 +148,13 @@ export function LandingHub() {
 
           <nav className="flex flex-wrap items-center gap-4 text-xs font-medium text-ink-muted">
             <a href="#pipeline" className="hover:text-navy transition-colors">
-              Architecture
+              How It Works
             </a>
             <a href="#matrix" className="hover:text-navy transition-colors">
               Lite vs. Pro
             </a>
             <a href="#forensics" className="hover:text-navy transition-colors">
-              Forensic Proof
+              Standards of Proof
             </a>
             <a href="#releases" className="hover:text-navy transition-colors">
               Releases
@@ -169,16 +175,16 @@ export function LandingHub() {
           <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-20">
             <div className="max-w-3xl space-y-6">
               <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-navy font-semibold">
-                {BRAND.tagline} · Canonical Hub: thedecodernexus.vercel.app
+                {BRAND.tagline} · thedecodernexus.vercel.app
               </p>
               <h1 className="font-serif text-4xl sm:text-5xl lg:text-[54px] leading-[1.08] font-semibold text-ink tracking-tight">
-                Local-First Investigative Intelligence. Audit-Grade Evidence Trails.
+                Public-Record Research Built for Facts, Not Guesswork.
               </h1>
               <p className="text-base sm:text-lg leading-relaxed text-ink-muted">
-                Built for serious public-record journalists, researchers, and auditors.{" "}
-                <strong className="text-ink">The Decoder™ Nexus</strong> pairs a zero-bloat{" "}
-                <strong className="text-ink">Desktop (Pro)</strong> forensic engine (Tauri + Python + SQLite WAL + Tesseract OCR) with our frozen{" "}
-                <strong className="text-ink">Web (Lite)</strong> browser desk—keeping raw PDFs, graphs, and dossiers under your absolute control.
+                Designed for journalists, students, researchers, and civic watchdogs.{" "}
+                <strong className="text-ink">The Decoder™ Nexus</strong> gives you two ways to investigate: a fast browser workspace called{" "}
+                <strong className="text-ink">Web (Lite)</strong>, and a private Windows app called{" "}
+                <strong className="text-ink">Desktop (Pro)</strong> that reads long public records on your own computer—keeping every source, quote, and dossier firmly in your hands.
               </p>
               <div className="flex flex-wrap items-center gap-3 pt-2">
                 <a
@@ -197,7 +203,7 @@ export function LandingHub() {
                 </Link>
               </div>
               <p className="text-xs font-mono text-ink-subtle">
-                Windows 11 (x64) · Tuned for 8 GB RAM / Intel Core i5 · Near-Zero API Burn
+                Windows 11 · Works smoothly on everyday 8 GB laptops · Private by default
               </p>
             </div>
           </div>
@@ -208,13 +214,13 @@ export function LandingHub() {
           <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
             <div className="max-w-2xl">
               <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-navy font-semibold">
-                End-to-End Architecture
+                Step-by-Step Method
               </p>
               <h2 className="mt-1 font-serif text-3xl font-semibold text-ink">
                 How Real Investigative Work Happens
               </h2>
               <p className="mt-2 text-sm text-ink-muted">
-                Every stage isolates failures behind per-domain circuit breakers and preserves verbatim provenance from seed query to final dossier.
+                Every stage keeps a clear trail back to the original document so you can check, cite, and defend every finding with confidence.
               </p>
             </div>
 
@@ -250,7 +256,7 @@ export function LandingHub() {
           <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
             <div>
               <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-navy font-semibold">
-                Hybrid Tier Comparison
+                Choose Your Edition
               </p>
               <h2 className="mt-1 font-serif text-3xl font-semibold text-ink">
                 Web (Lite) vs. Desktop (Pro)
@@ -261,9 +267,9 @@ export function LandingHub() {
               <table className="w-full text-left border-collapse text-sm">
                 <thead>
                   <tr className="bg-paper border-b border-rule text-[11px] font-mono uppercase tracking-wider text-ink-muted">
-                    <th className="px-5 py-3 font-semibold">Capability</th>
-                    <th className="px-5 py-3 font-semibold">Web (Lite) — Frozen Core</th>
-                    <th className="px-5 py-3 font-semibold text-navy">Desktop (Pro) — Local Engine</th>
+                    <th className="px-5 py-3 font-semibold">Feature</th>
+                    <th className="px-5 py-3 font-semibold">Web (Lite) — Browser Edition</th>
+                    <th className="px-5 py-3 font-semibold text-navy">Desktop (Pro) — Windows App</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-rule bg-surface">
@@ -286,18 +292,18 @@ export function LandingHub() {
           </div>
         </section>
 
-        {/* 4. GOVERNMENT AUDIT-TRAIL & FORENSIC PROOF */}
+        {/* 4. STANDARDS OF PROOF & AUDIT TRAILS */}
         <section id="forensics" className="border-b border-rule py-14 sm:py-16">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
             <div className="lg:col-span-5 space-y-3">
               <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-navy font-semibold">
-                Evidentiary Rigor
+                Editorial Standards
               </p>
               <h2 className="font-serif text-3xl font-semibold text-ink">
-                Government Audit-Trail &amp; Forensic Proof
+                Official Records &amp; Clear Proof
               </h2>
               <p className="text-sm leading-relaxed text-ink-muted">
-                No fabricated citations, no silent drops. Every analyzed document—including filtered or evicted PDFs—leaves an immutable Forensic X-Ray Receipt in your local vault so you can verify why it passed or failed.
+                No made-up quotes and no dead links. Every document reviewed—even ones set aside as irrelevant—leaves a clean record card showing its source, date, exact excerpt, and why it was kept or filtered.
               </p>
             </div>
 
@@ -307,25 +313,25 @@ export function LandingHub() {
                   badge: "TIER 1 — PRIMARY",
                   cls: "bg-verified-bg text-verified border-verified-border",
                   title: "Official & Court Records",
-                  body: "Government orders, tenders, corrigendums, gazettes, affidavits, and primary PDFs pinned locally with SHA-256 checksums.",
+                  body: "Government orders, tenders, revised notices, gazettes, affidavits, and official PDFs saved with a tamper-evident fingerprint.",
                 },
                 {
                   badge: "TIER 2 — CORROBORATED",
                   cls: "bg-navy-soft text-navy border-rule-strong",
-                  title: "Clustered Secondary Proof",
-                  body: "SimHash/fuzzy clustering prevents mirrored wire copies from masquerading as independent confirmations.",
+                  title: "Independent Reporting",
+                  body: "Groups copy-paste news repeats together so five identical wire articles never look like five separate confirmations.",
                 },
                 {
-                  badge: "METADATA FORENSICS",
+                  badge: "DOCUMENT CHECKS",
                   cls: "bg-amberwarn-bg text-amberwarn border-amberwarn-border",
-                  title: "PDF Anomaly & Wayback Diffs",
-                  body: "Flags ModDate preceding CreationDate, post-processing editors, corrigendum clause deltas, and Wayback CDX snapshots.",
+                  title: "Date & Revision Warnings",
+                  body: "Highlights unusual file dates, edits made after publication, changes in revised tenders, and older archived versions.",
                 },
                 {
-                  badge: "ZERO-BLOAT HYGIENE",
+                  badge: "LIGHT ON STORAGE",
                   cls: "bg-paper text-ink border-rule-strong",
-                  title: "RAM Stream-Scan-Discard",
-                  body: "Raw PDF bytes are evicted immediately after receipt extraction unless Tier-1 or explicitly pinned by the investigator.",
+                  title: "Clean Laptop Footprint",
+                  body: "Keeps only compact summary cards for routine documents. Full PDFs are stored on disk only when they matter most or when you save them.",
                 },
               ].map((item) => (
                 <div
@@ -355,28 +361,28 @@ export function LandingHub() {
             <div className="space-y-2">
               <HardDrive className="w-5 h-5 text-navy" />
               <h3 className="font-serif text-xl font-semibold text-ink">
-                Local SQLite WAL Vault
+                Saved on Your Own Laptop
               </h3>
               <p className="text-xs leading-relaxed text-ink-muted">
-                Cases, crawl frontiers, X-Ray receipts, entity graphs, timelines, and contradiction flags stay on your SSD—fast, crash-safe, and offline-readable.
+                Your cases, notes, timelines, and saved evidence live directly on your computer—fast, reliable, and readable even offline.
               </p>
             </div>
             <div className="space-y-2">
               <Database className="w-5 h-5 text-verified" />
               <h3 className="font-serif text-xl font-semibold text-ink">
-                Portable .dnx Archives
+                Easy Case Backups
               </h3>
               <p className="text-xs leading-relaxed text-ink-muted">
-                One-click export packages any case with its manifest and SHA-256 checksums for external SSD backup, air-gapped transfer, or peer verification.
+                Export any investigation into a single portable archive file to back up on an external drive or share with an editor or classmate.
               </p>
             </div>
             <div className="space-y-2">
               <Lock className="w-5 h-5 text-navy" />
               <h3 className="font-serif text-xl font-semibold text-ink">
-                Strict Supabase Boundary
+                Strict Privacy Boundary
               </h3>
               <p className="text-xs leading-relaxed text-ink-muted">
-                Manual sync uploads <strong>only</strong> the sanitized, finalized Case Board summary. Raw crawl logs, URL frontiers, and filtered scans never leave your machine.
+                If you ever choose to sync online, only your finished Case Board summary is sent. Working notes, search trails, and discarded files stay private.
               </p>
             </div>
           </div>
@@ -389,7 +395,7 @@ export function LandingHub() {
               <div className="px-6 py-4 border-b border-rule bg-paper/60 flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="font-mono text-[10px] uppercase tracking-wider text-navy font-semibold">
-                    Releases, Checksums &amp; Verification
+                    Downloads &amp; File Verification
                   </p>
                   <h2 className="font-serif text-2xl font-semibold text-ink">
                     {releaseManifest.product} — v{releaseManifest.latestVersion}
@@ -402,18 +408,17 @@ export function LandingHub() {
 
               <div className="p-6 space-y-5">
                 <p className="text-xs text-ink-muted leading-relaxed">
-                  {releaseManifest.notes} Signing state:{" "}
-                  <code className="font-mono text-ink">{releaseManifest.signingStatus}</code>.
+                  Official Windows installers will appear here once signed and verified. Never download installers from unofficial sites or unverified mirrors.
                 </p>
 
                 <div className="overflow-x-auto border border-rule rounded-sm">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
                       <tr className="bg-paper border-b border-rule font-mono text-[10px] uppercase tracking-wider text-ink-muted">
-                        <th className="px-4 py-2.5">Artifact</th>
-                        <th className="px-4 py-2.5">Platform</th>
-                        <th className="px-4 py-2.5">SHA-256 Checksum</th>
-                        <th className="px-4 py-2.5">Status</th>
+                        <th className="px-4 py-2.5">Installer File</th>
+                        <th className="px-4 py-2.5">System</th>
+                        <th className="px-4 py-2.5">Verification Code</th>
+                        <th className="px-4 py-2.5">Availability</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-rule">
@@ -422,10 +427,10 @@ export function LandingHub() {
                           <td className="px-4 py-3 font-mono text-ink">{art.filename}</td>
                           <td className="px-4 py-3 text-ink-muted">{art.platform}</td>
                           <td className="px-4 py-3 font-mono text-ink-subtle">
-                            {art.sha256 ?? "PENDING_BUILD (no fabricated hash)"}
+                            {art.sha256 ?? "Available at release"}
                           </td>
                           <td className="px-4 py-3 font-mono text-amberwarn">
-                            {art.status}
+                            Pending release build
                           </td>
                         </tr>
                       ))}
@@ -436,22 +441,24 @@ export function LandingHub() {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs pt-2">
                   <div className="bg-paper border border-rule rounded-sm p-4 space-y-1.5">
                     <p className="font-mono text-[10px] uppercase tracking-wider font-semibold text-navy">
-                      System Requirements
+                      Computer Requirements
                     </p>
-                    <p className="text-ink">{releaseManifest.requirements.os}</p>
+                    <p className="text-ink">
+                      Windows 11 (64-bit) — runs comfortably on standard laptops
+                    </p>
                     <p className="text-ink-muted">
-                      Min RAM: {releaseManifest.requirements.ramMinGb} GB · Free Disk:{" "}
+                      Memory: {releaseManifest.requirements.ramMinGb} GB RAM · Free Space:{" "}
                       {releaseManifest.requirements.storageFreeGb} GB
                     </p>
                   </div>
                   <div className="bg-paper border border-rule rounded-sm p-4 space-y-1.5">
                     <p className="font-mono text-[10px] uppercase tracking-wider font-semibold text-navy">
-                      Changelog
+                      Latest Update
                     </p>
                     {releaseManifest.changelog.map((c) => (
                       <p key={c.version} className="text-ink-muted">
                         <strong className="font-mono text-ink">v{c.version}</strong> ({c.date}):{" "}
-                        {c.summary}
+                        First early-access edition featuring local document reading, evidence grading, timelines, and portable case backups.
                       </p>
                     ))}
                   </div>
