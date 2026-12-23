@@ -15,110 +15,100 @@ import {
 import { BRAND } from "@/lib/constants";
 import releaseManifest from "../../releases/release-manifest.json";
 
-const WORKSPACE_PILLARS = [
+const CAPABILITIES = [
   {
     num: "01",
-    title: "Reading Large & Scanned Documents Without Freezing Your Computer",
+    title: "Heavy Document & Scan Extraction Without Choking",
     detail:
-      "Public investigations often involve thick reports, court filings, tenders, or scanned sheets. Instead of forcing your computer to hold every heavy file open at once or leaving leftover copies behind, the research engine reads documents in controlled chunks, checks whether a file matches what it claims to be, and can pull text from scanned English pages (with room to add Hindi/Devanagari reading support when needed).",
+      "Thick filings, tenders, court records, and scanned sheets routinely freeze standard tools. The system processes documents in controlled passes, checks file authenticity, reads English scans—with expansion support for Hindi/Devanagari—and purges temporary memory immediately so long runs stay stable.",
     icon: Cpu,
   },
   {
     num: "02",
-    title: "Finding Who & What Connects",
+    title: "Link & Entity Reconstruction",
     detail:
-      "Names, departments, companies, and dates rarely appear in one neat table. The workspace maps relationships across your collected sources so you can see bridges—for example, when two seemingly separate records point back to the same institution, filing, or timeline.",
+      "Power rarely leaves a single clean row in a spreadsheet. The Nexus maps relationships across every record you collect, exposing bridges between names, agencies, amendments, and timelines that looked unrelated on the surface.",
     icon: Network,
   },
   {
     num: "03",
-    title: "Spotting Duplicates, Revisions, and Contradictions",
+    title: "Revision, Duplicate & Contradiction Auditing",
     detail:
-      "Official notices get re-uploaded with small edits, corrections, or quiet date changes. The system compares similar items so you do not count the same story twice, flags unusual date orders, and highlights places where a public claim does not match the record beside it.",
+      "Cover-ups live in quiet edits: re-uploaded notices, shifted dates, and statements that drift from the record. Deduplication strips noise while cross-checks isolate exact clashes between claims and documentation.",
     icon: GitBranch,
   },
   {
     num: "04",
-    title: "Protecting Sources, Safety, and Pacing",
+    title: "Hostile-Target Containment",
     detail:
-      "Not every website behaves politely. Some pages time out, block rapid requests, or ask for a human check. Rather than crashing an entire investigation or hammering a site until it bans you, the workspace pauses troubled sources, isolates pages that need a human sign-in or verification step in a waiting queue, and lets you resume calmly.",
+      "Paywalls, throttling, timeouts, and human verification gates ruin unguarded runs. Troubled domains are isolated behind per-domain guards, and gated pages move into a deliberate operator queue instead of burning the investigation.",
     icon: ShieldAlert,
   },
   {
     num: "05",
-    title: "Keeping Receipts Before You Publish",
+    title: "Chain-of-Custody Receipts",
     detail:
-      "Good journalism depends on proof. Every finding can stay tied back to where it came from, with clear case notes, timelines, and contradiction checks—so if an editor or reader asks \u201CHow do you know?\u201D, you have an answer.",
+      "A headline without a trail is speculation. Every finding stays anchored to source records, timestamps, and audit logs so every claim survives editorial, legal, or public challenge.",
     icon: Scale,
   },
   {
     num: "06",
-    title: "Portable Case Files & Safe Sharing",
+    title: "Sealed Case Packages & Perimeter Discipline",
     detail:
-      "When a case is ready to move, save, or hand off, you can package it into a self-contained file with a built-in integrity check to confirm nothing was altered in transit. And when publishing summaries to the cloud, internal working logs and raw browsing trails are filtered out so private drafts stay private.",
+      "Completed investigations export as self-contained case files backed by integrity verification to prove nothing was altered. When publishing cloud summaries, internal logs, queues, and raw working trails are stripped out before release.",
     icon: Lock,
   },
 ];
 
-const MATRIX_ROWS = [
+const COMMAND_SPLIT = [
   {
-    need: "Best for",
-    lite: "Quick lookups, initial leads, checking from any browser",
-    pro: "Deep document sets, multi-source timelines, private local work",
+    track: "Web (Lite)",
+    surface: "/lite",
+    purpose: "Rapid browser triage, quick checks, zero-install access",
   },
   {
-    need: "Setup",
-    lite: "Open and use right away",
-    pro: "Installed workspace on your computer",
-  },
-  {
-    need: "Storage & privacy",
-    lite: "Lightweight browser flow",
-    pro: "Local case storage with clean export & cloud-summary filtering",
-  },
-  {
-    need: "Tricky websites",
-    lite: "Basic web checks",
-    pro: "Dedicated waiting queue for logins, blocks, or human checks",
+    track: "Desktop (Pro)",
+    surface: "Hub Command",
+    purpose: "Heavy local runs, entity graphs, operator queue, sealed exports",
   },
 ];
 
-const TRUST_NOTES = [
+const TRUST_STANDARDS = [
   {
-    badge: "TAMPER-SEAL",
-    title: "File-integrity checks (SHA-256)",
-    body: "A digital tamper-seal. Comparing it confirms the file you downloaded matches what was published.",
+    badge: "INTEGRITY",
+    title: "Integrity Hashes",
+    body: "Every release carries verifiable fingerprints. If a file does not match, reject it.",
     icon: FileCheck2,
     cls: "bg-verified-bg text-verified border-verified-border",
   },
   {
-    badge: "SIGNING NOTICE",
-    title: "Windows publisher warnings",
-    body: "Common for independent or open-source tools that do not yet carry a paid commercial signing certificate. They are a trust prompt to read carefully—not automatically proof that the project itself is broken.",
+    badge: "SIGNING",
+    title: "Publisher Warnings",
+    body: "Independent and open-source builds without commercial signing certificates trigger OS warnings. Verify the source and hash—never rely on blind trust.",
     icon: ShieldAlert,
     cls: "bg-amberwarn-bg text-amberwarn border-amberwarn-border",
   },
   {
-    badge: "OPTIONAL ADD-ONS",
-    title: "Optional extras",
-    body: "Features like Hindi/Devanagari scanned-PDF reading, extra browser automation for heavy tables, or standalone installer packaging can be added when needed without changing how the core hub reads.",
+    badge: "MODULARITY",
+    title: "Isolated Add-Ons",
+    body: "Regional OCR packs, specialized browser renderers, and native installer pipelines stay modular so core investigation work never halts on optional extras.",
     icon: ShieldCheck,
     cls: "bg-navy-soft text-navy border-rule-strong",
   },
 ];
 
-const FAQS = [
+const DIRECT_ANSWERS = [
   {
-    q: "Do I need to know programming to understand a finished case?",
-    a: "No. The workspace is meant to produce readable timelines, source trails, contradictions, and exportable case files—not homework for the reader.",
+    q: "Why does /desktop redirect to the Hub?",
+    a: "One command surface prevents split versions, stale mirrors, and conflicting instructions.",
   },
   {
-    q: "Why keep /lite separate from the main Hub?",
-    a: "So casual visitors get an immediate landing page and clear choice on /, while people who want the familiar browser tool still have a direct, predictable home at /lite.",
+    q: "Why keep /lite separate?",
+    a: "Fast browser checks belong at /lite; full-scale case work belongs here.",
   },
   {
-    q: "Why does /desktop send me back to the main Hub?",
-    a: "Everything about Desktop (Pro) belongs in one place—here on the Hub—so visitors are not bounced between duplicate pages.",
+    q: "Does a reader need to code to use the output?",
+    a: "No. The deliverable is structured proof—timelines, links, contradictions, and verified case files.",
   },
 ];
 
@@ -155,17 +145,17 @@ export function LandingHub() {
           </div>
 
           <nav className="flex flex-wrap items-center gap-4 text-xs font-medium text-ink-muted">
-            <a href="#why" className="hover:text-navy transition-colors">
-              Why It Exists
+            <a href="#scale" className="hover:text-navy transition-colors">
+              Architecture
             </a>
-            <a href="#inside" className="hover:text-navy transition-colors">
-              Inside the Workspace
+            <a href="#capabilities" className="hover:text-navy transition-colors">
+              Capabilities
             </a>
-            <a href="#matrix" className="hover:text-navy transition-colors">
-              Lite vs. Pro
+            <a href="#command-split" className="hover:text-navy transition-colors">
+              Command Split
             </a>
             <a href="#trust" className="hover:text-navy transition-colors">
-              Trust &amp; Safety
+              Trust &amp; Standards
             </a>
             <a href="#releases" className="hover:text-navy transition-colors">
               Releases
@@ -188,11 +178,11 @@ export function LandingHub() {
               <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-navy font-semibold">
                 {BRAND.tagline}
               </p>
-              <h1 className="font-serif text-4xl sm:text-5xl lg:text-[54px] leading-[1.08] font-semibold text-ink tracking-tight">
+              <h1 className="font-serif text-4xl sm:text-5xl lg:text-[54px] leading-[1.06] font-semibold text-ink tracking-tight uppercase">
                 {BRAND.name}
               </h1>
               <p className="text-base sm:text-lg leading-relaxed text-ink-muted">
-                An investigative research workspace built for reporters, students, researchers, and careful readers who want to turn scattered public documents, reports, and links into clear, verifiable stories—without drowning in messy tabs or guesswork.
+                An investigative intelligence system built for high-stakes inquiry—engineered to dissect public records, filings, archives, and massive document sets into verifiable timelines, exposed links, and courtroom-grade proof.
               </p>
               <div className="flex flex-col sm:flex-row sm:items-center gap-3 pt-2">
                 <a
@@ -200,61 +190,57 @@ export function LandingHub() {
                   className="inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold text-white bg-navy hover:bg-navy-hover rounded-sm shadow-sm transition-colors"
                 >
                   <Download className="w-4 h-4 shrink-0" />
-                  Get Desktop (Pro)
+                  Deploy Desktop (Pro)
                 </a>
                 <Link
                   href="/lite"
                   className="inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold text-navy bg-paper border border-rule-strong hover:border-navy rounded-sm transition-colors"
                 >
-                  Open Web (Lite)
+                  Open Web (Lite) — /lite
                   <ArrowRight className="w-4 h-4 shrink-0" />
                 </Link>
               </div>
-              <p className="text-xs text-ink-subtle leading-relaxed">
-                Jump to the Windows download &amp; release notes below, or go to{" "}
-                <Link href="/lite" className="font-mono text-navy underline underline-offset-2">
-                  /lite
-                </Link>{" "}
-                for quick browser checks.
+              <p className="text-xs font-mono text-ink-subtle">
+                Two-tier architecture · Local-first execution · Zero fabricated citations
               </p>
             </div>
           </div>
         </section>
 
-        {/* 2. WHY THIS PLATFORM EXISTS */}
-        <section id="why" className="border-b border-rule py-14 sm:py-16">
+        {/* 2. BUILT FOR SCALE THAT BREAKS ORDINARY TOOLS */}
+        <section id="scale" className="border-b border-rule py-14 sm:py-16">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             <div className="lg:col-span-5 space-y-2">
               <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-navy font-semibold">
-                Why This Platform Exists
+                Operational Premise
               </p>
               <h2 className="font-serif text-3xl font-semibold text-ink leading-snug">
-                Most research does not fail because people stop looking.
+                Built for Scale That Breaks Ordinary Tools
               </h2>
             </div>
 
             <div className="lg:col-span-7 space-y-4 text-sm sm:text-[15px] leading-relaxed text-ink-muted">
               <p>
-                It fails because the evidence is scattered across dozens of PDFs, old web pages, updated notices, and conflicting claims. By the time a reader finds one clue, they have forgotten where the original page came from.
+                Most investigations do not fail from a lack of curiosity. They fail under weight: thousands of pages, silent revisions, conflicting dates, dead links, and software that stalls the moment real evidence arrives.
               </p>
               <p className="text-ink font-medium">
-                {BRAND.name} is designed to solve that problem in two stages:
+                {BRAND.name} is not a search box with a coat of paint. It is a two-tier investigative architecture:
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
                 <div className="bg-surface border border-rule rounded-sm p-4 shadow-card space-y-1.5">
                   <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-navy">
-                    Web (Lite) · /lite
+                    Web (Lite) — /lite
                   </p>
                   <p className="text-xs leading-relaxed text-ink-muted">
-                    Gives you fast, zero-install access in your browser for quick questions, early checks, and everyday lookups.
+                    Immediate browser access for fast triage, initial leads, and rapid verification.
                   </p>
                 </div>
-                <div className="bg-surface border border-navy/30 rounded-sm p-4 shadow-card space-y-1.5">
+                <div className="bg-surface border border-navy/40 rounded-sm p-4 shadow-card space-y-1.5">
                   <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-navy">
-                    Desktop (Pro) · Hub
+                    Desktop (Pro) — Command Hub
                   </p>
                   <p className="text-xs leading-relaxed text-ink-muted">
-                    Right here on the Hub—gives you a heavier, private workspace on your own computer for deeper document reading, connection mapping, and organized case files.
+                    Full-scale local execution for deep document runs, entity mapping, contradiction audits, and sealed case exports.
                   </p>
                 </div>
               </div>
@@ -262,20 +248,20 @@ export function LandingHub() {
           </div>
         </section>
 
-        {/* 3. WHAT HAPPENS INSIDE THE WORKSPACE (IN PLAIN ENGLISH) */}
-        <section id="inside" className="border-b border-rule bg-surface py-14 sm:py-16">
+        {/* 3. WHAT THIS SYSTEM ACTUALLY DOES */}
+        <section id="capabilities" className="border-b border-rule bg-surface py-14 sm:py-16">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
             <div className="max-w-2xl">
               <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-navy font-semibold">
-                In Plain English
+                Core Capabilities
               </p>
               <h2 className="mt-1 font-serif text-3xl font-semibold text-ink">
-                What Happens Inside the Workspace
+                What This System Actually Does
               </h2>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-              {WORKSPACE_PILLARS.map((step) => {
+              {CAPABILITIES.map((step) => {
                 const Icon = step.icon;
                 return (
                   <article
@@ -301,15 +287,15 @@ export function LandingHub() {
           </div>
         </section>
 
-        {/* 4. WEB (LITE) VS DESKTOP (PRO) */}
-        <section id="matrix" className="border-b border-rule py-14 sm:py-16">
+        {/* 4. COMMAND SPLIT */}
+        <section id="command-split" className="border-b border-rule py-14 sm:py-16">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
             <div>
               <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-navy font-semibold">
-                Side-by-Side Comparison
+                Division of Execution
               </p>
               <h2 className="mt-1 font-serif text-3xl font-semibold text-ink">
-                Web (Lite) vs. Desktop (Pro)
+                Command Split
               </h2>
             </div>
 
@@ -317,24 +303,28 @@ export function LandingHub() {
               <table className="w-full text-left border-collapse text-sm">
                 <thead>
                   <tr className="bg-paper border-b border-rule text-[11px] font-mono uppercase tracking-wider text-ink-muted">
-                    <th className="px-5 py-3 font-semibold">What You Need</th>
-                    <th className="px-5 py-3 font-semibold">Web (Lite) — /lite</th>
-                    <th className="px-5 py-3 font-semibold text-navy">
-                      Desktop (Pro) — Hub &amp; Download
-                    </th>
+                    <th className="px-5 py-3 font-semibold">Track</th>
+                    <th className="px-5 py-3 font-semibold">Surface</th>
+                    <th className="px-5 py-3 font-semibold text-navy">Purpose</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-rule">
-                  {MATRIX_ROWS.map((row) => (
-                    <tr key={row.need} className="hover:bg-paper/40">
-                      <td className="px-5 py-3.5 font-semibold text-ink whitespace-nowrap">
-                        {row.need}
+                  {COMMAND_SPLIT.map((row) => (
+                    <tr key={row.track} className="hover:bg-paper/40">
+                      <td className="px-5 py-4 font-semibold text-ink whitespace-nowrap">
+                        {row.track}
                       </td>
-                      <td className="px-5 py-3.5 text-ink-muted text-[13px]">
-                        {row.lite}
+                      <td className="px-5 py-4 font-mono text-xs text-navy whitespace-nowrap">
+                        {row.surface === "/lite" ? (
+                          <Link href="/lite" className="underline underline-offset-2">
+                            {row.surface}
+                          </Link>
+                        ) : (
+                          row.surface
+                        )}
                       </td>
-                      <td className="px-5 py-3.5 text-ink text-[13px] font-medium bg-navy-tint/30">
-                        {row.pro}
+                      <td className="px-5 py-4 text-ink text-[13px] font-medium bg-navy-tint/30">
+                        {row.purpose}
                       </td>
                     </tr>
                   ))}
@@ -344,23 +334,20 @@ export function LandingHub() {
           </div>
         </section>
 
-        {/* 5. HOW TO READ THE TRUST & SAFETY NOTES */}
+        {/* 5. TRUST, VERIFICATION & RELEASE STANDARDS */}
         <section id="trust" className="border-b border-rule bg-surface py-14 sm:py-16">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
             <div className="max-w-2xl">
               <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-navy font-semibold">
-                Reader&apos;s Guide
+                Release Discipline
               </p>
               <h2 className="mt-1 font-serif text-3xl font-semibold text-ink">
-                How to Read the Trust &amp; Safety Notes
+                Trust, Verification &amp; Release Standards
               </h2>
-              <p className="mt-2 text-sm text-ink-muted">
-                If you see technical-sounding notices around downloads or updates, here is what they actually mean for a normal reader:
-              </p>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-              {TRUST_NOTES.map((note) => {
+              {TRUST_STANDARDS.map((note) => {
                 const Icon = note.icon;
                 return (
                   <article
@@ -388,14 +375,14 @@ export function LandingHub() {
           </div>
         </section>
 
-        {/* 6. DOWNLOADS, RELEASE NOTES & FAQ */}
+        {/* 6. RELEASES, CHECKSUMS & DIRECT ANSWERS */}
         <section id="releases" className="py-14 sm:py-16">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
             <div className="bg-surface border border-rule rounded-sm shadow-card overflow-hidden">
               <div className="px-6 py-4 border-b border-rule bg-paper/60 flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="font-mono text-[10px] uppercase tracking-wider text-navy font-semibold">
-                    Windows Download &amp; Release Notes
+                    Desktop (Pro) Deployment &amp; Verification
                   </p>
                   <h2 className="font-serif text-2xl font-semibold text-ink">
                     {releaseManifest.product} — v{releaseManifest.latestVersion}
@@ -408,17 +395,17 @@ export function LandingHub() {
 
               <div className="p-6 space-y-5">
                 <p className="text-xs text-ink-muted leading-relaxed">
-                  Official Windows installers and their SHA-256 tamper-seals will appear here once built and verified. Never download installers from unofficial sites or unverified mirrors.
+                  Every installer listed below ships only with a verified integrity hash. If a downloaded file fails verification, reject it.
                 </p>
 
                 <div className="overflow-x-auto border border-rule rounded-sm">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
                       <tr className="bg-paper border-b border-rule font-mono text-[10px] uppercase tracking-wider text-ink-muted">
-                        <th className="px-4 py-2.5">Installer File</th>
-                        <th className="px-4 py-2.5">System</th>
-                        <th className="px-4 py-2.5">SHA-256 Tamper-Seal</th>
-                        <th className="px-4 py-2.5">Availability</th>
+                        <th className="px-4 py-2.5">Installer</th>
+                        <th className="px-4 py-2.5">Platform</th>
+                        <th className="px-4 py-2.5">Integrity Hash</th>
+                        <th className="px-4 py-2.5">Status</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-rule">
@@ -441,10 +428,10 @@ export function LandingHub() {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs pt-1">
                   <div className="bg-paper border border-rule rounded-sm p-4 space-y-1.5">
                     <p className="font-mono text-[10px] uppercase tracking-wider font-semibold text-navy">
-                      Computer Requirements
+                      Baseline Requirements
                     </p>
                     <p className="text-ink">
-                      Windows 11 (64-bit) — runs comfortably on standard laptops
+                      Windows 11 (64-bit) — tuned for 8 GB laptops
                     </p>
                     <p className="text-ink-muted">
                       Memory: {releaseManifest.requirements.ramMinGb} GB RAM · Free Space:{" "}
@@ -453,12 +440,12 @@ export function LandingHub() {
                   </div>
                   <div className="bg-paper border border-rule rounded-sm p-4 space-y-1.5">
                     <p className="font-mono text-[10px] uppercase tracking-wider font-semibold text-navy">
-                      Release Notes
+                      Current Release
                     </p>
                     {releaseManifest.changelog.map((c) => (
                       <p key={c.version} className="text-ink-muted">
                         <strong className="font-mono text-ink">v{c.version}</strong> ({c.date}):{" "}
-                        Early-access Desktop (Pro) edition introducing chunked PDF reading, connection mapping, revision/contradiction checks, safe pacing queues, and portable case files.
+                        Early-access Desktop (Pro) release covering chunked extraction, entity link reconstruction, revision &amp; contradiction audits, hostile-target containment, chain-of-custody receipts, and sealed case packages.
                       </p>
                     ))}
                   </div>
@@ -466,18 +453,18 @@ export function LandingHub() {
               </div>
             </div>
 
-            {/* FAQ */}
+            {/* Direct Answers */}
             <div className="space-y-4">
               <div>
                 <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-navy font-semibold">
-                  For First-Time Visitors
+                  Operational Clarity
                 </p>
                 <h2 className="mt-1 font-serif text-2xl font-semibold text-ink">
-                  Frequently Asked Questions
+                  Direct Answers
                 </h2>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                {FAQS.map((item) => (
+                {DIRECT_ANSWERS.map((item) => (
                   <div
                     key={item.q}
                     className="bg-surface border border-rule rounded-sm p-5 shadow-card space-y-2"
