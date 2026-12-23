@@ -2,16 +2,75 @@ import { useEffect, useState } from "react";
 import {
   Activity,
   GitBranch,
+  KeyRound,
+  LogOut,
   Play,
   ShieldAlert,
   ShieldCheck,
   Terminal,
 } from "lucide-react";
-import { checkWorkerHealth, createCase, fetchBlockQueue, fetchCaseReceipts, fetchCaseStats, triggerFollowOn } from "./api";
+import {
+  checkWorkerHealth,
+  createCase,
+  fetchBlockQueue,
+  fetchCaseReceipts,
+  fetchCaseStats,
+  triggerFollowOn,
+  verifyProAccessKey,
+} from "./api";
 import { CaptchaQueueModal } from "./components/CaptchaQueueModal";
+import { ProAccessGate } from "./components/ProAccessGate";
 import { VaultExportPanel } from "./components/VaultExportPanel";
 import { XRayDrawer } from "./components/XRayDrawer";
 import type { BlockItem, CaseStats, EvidenceTier, XRayReceipt } from "./types";
+
+const PRO_AUTH_STORAGE_KEY = "decoder_nexus_pro_auth_v1";
+
+interface ProAuthSession {
+  key: string;
+  label: string;
+  keyPreview: string;
+  verifiedAt: string;
+}
+
+function loadStoredProSession(): ProAuthSession | null {
+  try {
+    const raw = window.localStorage.getItem(PRO_AUTH_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<ProAuthSession>;
+    if (!parsed || typeof parsed.key !== "string" || parsed.key.trim().length < 8) {
+      return null;
+    }
+    return {
+      key: parsed.key.trim().toUpperCase(),
+      label: typeof parsed.label === "string" ? parsed.label : "Authorized Pro Desk",
+      keyPreview:
+        typeof parsed.keyPreview === "string" ? parsed.keyPreview : "DNX-PRO-••••",
+      verifiedAt:
+        typeof parsed.verifiedAt === "string"
+          ? parsed.verifiedAt
+          : new Date().toISOString(),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function saveStoredProSession(session: ProAuthSession): void {
+  try {
+    window.localStorage.setItem(PRO_AUTH_STORAGE_KEY, JSON.stringify(session));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function clearStoredProSession(): void {
+  try {
+    window.localStorage.removeItem(PRO_AUTH_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 const TIER_FILTERS: Array<{ id: "ALL" | EvidenceTier; label: string }> = [
   { id: "ALL", label: "All Receipts" },
@@ -22,6 +81,14 @@ const TIER_FILTERS: Array<{ id: "ALL" | EvidenceTier; label: string }> = [
 ];
 
 export function App() {
+  const [proSession, setProSession] = useState<ProAuthSession | null>(() =>
+    loadStoredProSession()
+  );
+  const [authChecking, setAuthChecking] = useState<boolean>(() =>
+    Boolean(loadStoredProSession())
+  );
+  const [lockNotice, setLockNotice] = useState<string | null>(null);
+
   const [workerOnline, setWorkerOnline] = useState(false);
   const [vaultPath, setVaultPath] = useState("nexus_vault.sqlite");
   const [caseId, setCaseId] = useState("case-seed-001");
@@ -53,11 +120,66 @@ export function App() {
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
+    let active = true;
+    const stored = loadStoredProSession();
+    if (!stored) {
+      setAuthChecking(false);
+      return () => {
+        active = false;
+      };
+    }
+
+    setAuthChecking(true);
+    void verifyProAccessKey(stored.key).then((res) => {
+      if (!active) return;
+      if (res.ok) {
+        const refreshed: ProAuthSession = {
+          ...stored,
+          label: res.label || stored.label,
+          keyPreview: res.key_preview || stored.keyPreview,
+          verifiedAt: new Date().toISOString(),
+        };
+        saveStoredProSession(refreshed);
+        setProSession(refreshed);
+        setLockNotice(null);
+      } else {
+        clearStoredProSession();
+        setProSession(null);
+        setLockNotice(
+          res.status === "revoked"
+            ? res.message || "Your Pro Access Key was revoked by the admin."
+            : res.status === "invalid"
+              ? res.message || "Your Pro Access Key is invalid or was deleted."
+              : res.message || "Unable to verify Pro Access Key on launch. Please re-enter your key."
+        );
+      }
+      setAuthChecking(false);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!proSession) return;
     void checkWorkerHealth().then((h) => {
       setWorkerOnline(Boolean(h.ok));
       if (h.vault_path) setVaultPath(h.vault_path);
     });
-  }, []);
+  }, [proSession]);
+
+  const handleVerifiedSession = (session: ProAuthSession) => {
+    saveStoredProSession(session);
+    setLockNotice(null);
+    setProSession(session);
+  };
+
+  const handleLockPro = () => {
+    clearStoredProSession();
+    setProSession(null);
+    setLockNotice(null);
+  };
 
   const refreshCase = async (id: string) => {
     if (!workerOnline) return;
@@ -98,6 +220,30 @@ export function App() {
   const visibleReceipts =
     tierFilter === "ALL" ? receipts : receipts.filter((r) => r.tier === tierFilter);
 
+  if (authChecking) {
+    return (
+      <div className="min-h-screen bg-paper text-ink flex items-center justify-center p-6">
+        <div className="bg-surface border border-rule-strong rounded-sm px-6 py-5 text-center space-y-1.5">
+          <p className="font-serif text-lg font-semibold text-ink">
+            Verifying Desktop (Pro) Access Key…
+          </p>
+          <p className="font-mono text-xs text-ink-muted">
+            Checking online key status before unlocking workspace.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!proSession) {
+    return (
+      <ProAccessGate
+        onVerified={handleVerifiedSession}
+        lockNotice={lockNotice}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen flex flex-col bg-paper text-ink">
       {/* Masthead */}
@@ -113,6 +259,19 @@ export function App() {
           </div>
 
           <div className="flex items-center gap-2.5">
+            <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-mono bg-paper border border-rule rounded-sm text-ink-muted">
+              <KeyRound className="w-3 h-3 text-navy" />
+              {proSession.keyPreview}
+            </span>
+            <button
+              type="button"
+              onClick={handleLockPro}
+              title="Lock Desktop (Pro) and clear cached key"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-ink-muted bg-surface border border-rule rounded-sm hover:border-navy hover:text-navy"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              Lock
+            </button>
             <button
               type="button"
               onClick={() => setCaptchaOpen(true)}

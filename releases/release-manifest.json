@@ -2,11 +2,11 @@
   "product": "The Decoder™ Nexus Desktop (Pro)",
   "tagline": "Veritas Sine Timore • Truth Without Fear",
   "canonicalWebHub": "https://thedecodernexus.vercel.app",
-  "status": "PRE_RELEASE_PLACEHOLDER",
+  "status": "LOCAL_ALPHA_BUILT",
   "signingStatus": "UNSIGNED_BUILD_PENDING_CERTIFICATE",
   "latestVersion": "0.1.0-alpha.1",
   "channel": "desktop-pro-early-access",
-  "notes": "Placeholder release manifest until a signed Windows installer is published. Never trust third-party mirrors or unverified checksums.",
+  "notes": "Local unsigned Windows NSIS build produced with bundled Tesseract OCR language packs (eng + hin) and Playwright worker support. Windows Smart App Control / SmartScreen may display an unknown-publisher warning until a commercial code-signing certificate is attached. Always verify the SHA-256 checksum below before running.",
   "artifacts": [
     {
       "platform": "windows-x64",
@@ -22,9 +22,16 @@
       "format": "nsis",
       "filename": "The-Decoder-Nexus-Pro_0.1.0-alpha.1_x64-setup.exe",
       "downloadUrl": null,
-      "sha256": null,
-      "sizeBytes": null,
-      "status": "PENDING_RELEASE_BUILD"
+      "sha256": "9a6359fcb2bed6e92611c46b096922b4596b7eebaa5452c09fa411c74bc72b2e",
+      "sizeBytes": 4367893,
+      "status": "BUILT_LOCAL_UNSIGNED",
+      "bundledComponents": [
+        "the-decoder-nexus-desktop.exe (Tauri v2 release binary)",
+        "resources/tessdata/eng.traineddata (4,113,088 bytes)",
+        "resources/tessdata/hin.traineddata (1,122,751 bytes)",
+        "worker/nexus_worker/ (local forensic worker source)"
+      ],
+      "verificationNotes": "Unsigned build — Windows Smart App Control / Defender SmartScreen may prompt for publisher verification. Verify SHA-256 before installation."
     }
   ],
   "requirements": {

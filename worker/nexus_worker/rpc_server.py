@@ -29,6 +29,7 @@ from . import __version__
 from .discovery import build_discovery_matrix
 from .models import CaseBrief, FollowOnJob
 from .portability import export_dnx_package
+from .pro_auth import verify_pro_access_key
 from .supabase_sanitizer import build_final_board_payload
 from .vault import LocalVault
 
@@ -53,6 +54,14 @@ class WorkerRuntimeState:
             return self.status
 
 
+ALLOWED_ORIGINS = {
+    "http://localhost:1420",
+    "http://127.0.0.1:1420",
+    "http://tauri.localhost",
+    "https://tauri.localhost",
+}
+
+
 def make_handler(state: WorkerRuntimeState) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
@@ -60,10 +69,13 @@ def make_handler(state: WorkerRuntimeState) -> type[BaseHTTPRequestHandler]:
 
         def _send_json(self, payload: Any, status: int = 200) -> None:
             body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            origin = self.headers.get("Origin", "")
+            allow_origin = origin if origin in ALLOWED_ORIGINS else "http://tauri.localhost"
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
-            self.send_header("Access-Control-Allow-Origin", "http://localhost:1420")
+            self.send_header("Access-Control-Allow-Origin", allow_origin)
+            self.send_header("Vary", "Origin")
             self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
             self.send_header("Access-Control-Allow-Headers", "Content-Type")
             self.end_headers()
@@ -138,6 +150,18 @@ def make_handler(state: WorkerRuntimeState) -> type[BaseHTTPRequestHandler]:
                 body = self._read_json()
             except Exception:
                 self._send_json({"error": "Invalid JSON body"}, status=400)
+                return
+
+            if path == "/api/pro-auth/verify":
+                key_text = str(body.get("key", ""))
+                sb_url = body.get("supabase_url")
+                sb_anon = body.get("supabase_anon_key")
+                result = verify_pro_access_key(
+                    key_text,
+                    supabase_url=str(sb_url) if sb_url else None,
+                    supabase_anon_key=str(sb_anon) if sb_anon else None,
+                )
+                self._send_json(result, status=200 if result.get("ok") else 403)
                 return
 
             if path == "/api/control":

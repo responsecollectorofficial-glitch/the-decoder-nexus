@@ -607,3 +607,161 @@ export async function deleteAdminCaseFolder(
   }
   return { ok: true };
 }
+
+/* -------------------------------------------------------------------------- */
+/* Desktop (Pro) Access Keys (`pro_access_keys` — isolated from Lite codes)   */
+/* Stored hashed (unsalted SHA-256 hex of upper(trim(key))) to match RPC.     */
+/* -------------------------------------------------------------------------- */
+
+export interface ProAccessKeyRecord {
+  id: string;
+  key_preview: string;
+  label: string;
+  is_active: boolean;
+  last_checked_at: string | null;
+  created_at: string;
+  revoked_at: string | null;
+}
+
+function generateProAccessKey(): string {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const bytes = new Uint8Array(12);
+  crypto.getRandomValues(bytes);
+  let raw = "";
+  for (let i = 0; i < bytes.length; i += 1) {
+    raw += alphabet[bytes[i] % alphabet.length];
+  }
+  return `DNX-PRO-${raw.slice(0, 4)}-${raw.slice(4, 8)}-${raw.slice(8, 12)}`;
+}
+
+async function sha256HexUpperTrim(key: string): Promise<string> {
+  const encoded = new TextEncoder().encode(key.trim().toUpperCase());
+  const digest = await crypto.subtle.digest("SHA-256", encoded);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+function buildProKeyPreview(normalizedKey: string): string {
+  const tail = normalizedKey.slice(-4);
+  return normalizedKey.startsWith("DNX-PRO-")
+    ? `DNX-PRO-••••-${tail}`
+    : `••••-${tail}`;
+}
+
+export async function listProAccessKeys(): Promise<{
+  keys: ProAccessKeyRecord[];
+  error?: string;
+}> {
+  const client = getSupabaseClient();
+  if (!client) {
+    return { keys: [], error: "Supabase is not configured." };
+  }
+
+  const { data, error } = await client
+    .from("pro_access_keys")
+    .select("id, key_preview, label, is_active, last_checked_at, created_at, revoked_at")
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    return { keys: [], error: error.message };
+  }
+
+  return { keys: (data ?? []) as ProAccessKeyRecord[] };
+}
+
+export async function createProAccessKey(
+  label: string,
+  customKey?: string
+): Promise<{
+  ok: boolean;
+  record?: ProAccessKeyRecord;
+  plaintextKey?: string;
+  error?: string;
+}> {
+  const client = getSupabaseClient();
+  if (!client) {
+    return { ok: false, error: "Supabase is not configured." };
+  }
+
+  const plaintextKey = customKey?.trim()
+    ? customKey.trim().toUpperCase()
+    : generateProAccessKey();
+
+  if (plaintextKey.length < 8) {
+    return {
+      ok: false,
+      error: "Custom Pro Access Key must be at least 8 characters long.",
+    };
+  }
+
+  const keyHash = await sha256HexUpperTrim(plaintextKey);
+  const keyPreview = buildProKeyPreview(plaintextKey);
+
+  const { data, error } = await client
+    .from("pro_access_keys")
+    .insert({
+      key_hash: keyHash,
+      key_preview: keyPreview,
+      label: label.trim().slice(0, 60),
+      is_active: true,
+      revoked_at: null,
+    })
+    .select("id, key_preview, label, is_active, last_checked_at, created_at, revoked_at")
+    .single();
+
+  if (error) {
+    if (/duplicate|unique/i.test(error.message)) {
+      return {
+        ok: false,
+        error: "That Pro Access Key already exists. Choose a different key.",
+      };
+    }
+    return { ok: false, error: error.message };
+  }
+
+  return {
+    ok: true,
+    record: data as ProAccessKeyRecord,
+    plaintextKey,
+  };
+}
+
+export async function toggleProAccessKeyStatus(
+  id: string,
+  nextActive: boolean
+): Promise<{ ok: boolean; error?: string }> {
+  const client = getSupabaseClient();
+  if (!client) {
+    return { ok: false, error: "Supabase is not configured." };
+  }
+
+  const { error } = await client
+    .from("pro_access_keys")
+    .update({
+      is_active: nextActive,
+      revoked_at: nextActive ? null : new Date().toISOString(),
+    })
+    .eq("id", id);
+
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+  return { ok: true };
+}
+
+export async function deleteProAccessKey(
+  id: string
+): Promise<{ ok: boolean; error?: string }> {
+  const client = getSupabaseClient();
+  if (!client) {
+    return { ok: false, error: "Supabase is not configured." };
+  }
+
+  const { error } = await client.from("pro_access_keys").delete().eq("id", id);
+
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+  return { ok: true };
+}

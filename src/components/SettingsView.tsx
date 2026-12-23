@@ -24,6 +24,7 @@ import type {
   ServerKeyStatus,
 } from "@/lib/types";
 import { AccessCodesManager } from "./AccessCodesManager";
+import { ProAccessKeysManager } from "./ProAccessKeysManager";
 import { ApiKeyQuickGuide } from "./ByokPanel";
 
 interface SettingsViewProps {
@@ -365,6 +366,9 @@ export function SettingsView({
 
       {/* Supabase-backed 6-Digit Access Codes Manager (Admin Only) */}
       {isAdmin && <AccessCodesManager />}
+
+      {/* Supabase-backed Desktop (Pro) Access Keys Manager (Admin Only) */}
+      {isAdmin && <ProAccessKeysManager />}
 
       {/* Privacy Notice */}
       <div className="flex items-start gap-3 px-4 py-3.5 bg-navy-soft border border-rule-strong rounded-sm text-sm">

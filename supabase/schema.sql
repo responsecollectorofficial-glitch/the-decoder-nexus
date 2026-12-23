@@ -200,3 +200,97 @@ END;
 $$;
 
 GRANT EXECUTE ON FUNCTION public.increment_api_usage(TEXT, TEXT, INTEGER) TO anon, authenticated;
+
+-- 5. Desktop (Pro) Access Keys (isolated from Lite `access_codes`)
+-- Verified strictly via SECURITY DEFINER RPC `verify_pro_access_key`
+-- (no service_role secret ever shipped in the desktop bundle).
+CREATE TABLE IF NOT EXISTS public.pro_access_keys (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  key_hash TEXT NOT NULL UNIQUE,
+  key_preview TEXT NOT NULL,
+  label TEXT NOT NULL DEFAULT '',
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  last_checked_at TIMESTAMPTZ NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  revoked_at TIMESTAMPTZ NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_pro_access_keys_hash
+  ON public.pro_access_keys (key_hash);
+
+ALTER TABLE public.pro_access_keys ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "pro_access_keys_select" ON public.pro_access_keys;
+CREATE POLICY "pro_access_keys_select"
+  ON public.pro_access_keys
+  FOR SELECT
+  USING (true);
+
+DROP POLICY IF EXISTS "pro_access_keys_insert" ON public.pro_access_keys;
+CREATE POLICY "pro_access_keys_insert"
+  ON public.pro_access_keys
+  FOR INSERT
+  WITH CHECK (length(key_hash) = 64);
+
+DROP POLICY IF EXISTS "pro_access_keys_update" ON public.pro_access_keys;
+CREATE POLICY "pro_access_keys_update"
+  ON public.pro_access_keys
+  FOR UPDATE
+  USING (true)
+  WITH CHECK (length(key_hash) = 64);
+
+DROP POLICY IF EXISTS "pro_access_keys_delete" ON public.pro_access_keys;
+CREATE POLICY "pro_access_keys_delete"
+  ON public.pro_access_keys
+  FOR DELETE
+  USING (true);
+
+-- Server-side RPC to verify a Pro Access Key by SHA-256 hash without exposing table rows
+CREATE OR REPLACE FUNCTION public.verify_pro_access_key(p_key_text TEXT)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+AS $$
+DECLARE
+  v_hash TEXT;
+  v_row public.pro_access_keys%ROWTYPE;
+BEGIN
+  IF p_key_text IS NULL OR length(trim(p_key_text)) < 8 THEN
+    RETURN jsonb_build_object('status', 'invalid', 'ok', false);
+  END IF;
+
+  v_hash := encode(digest(upper(trim(p_key_text)), 'sha256'), 'hex');
+
+  SELECT * INTO v_row
+  FROM public.pro_access_keys
+  WHERE key_hash = v_hash
+  LIMIT 1;
+
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('status', 'invalid', 'ok', false);
+  END IF;
+
+  IF NOT v_row.is_active THEN
+    RETURN jsonb_build_object(
+      'status', 'revoked',
+      'ok', false,
+      'label', v_row.label,
+      'key_preview', v_row.key_preview
+    );
+  END IF;
+
+  UPDATE public.pro_access_keys
+  SET last_checked_at = NOW()
+  WHERE id = v_row.id;
+
+  RETURN jsonb_build_object(
+    'status', 'active',
+    'ok', true,
+    'id', v_row.id,
+    'label', v_row.label,
+    'key_preview', v_row.key_preview
+  );
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.verify_pro_access_key(TEXT) TO anon, authenticated;
