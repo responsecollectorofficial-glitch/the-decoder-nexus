@@ -127,7 +127,7 @@ export function LandingHub() {
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3 flex-wrap">
             <Link
-              href="/hub"
+              href="/"
               className="font-serif text-2xl sm:text-[28px] font-semibold tracking-tight text-ink"
             >
               {BRAND.name}
@@ -154,7 +154,7 @@ export function LandingHub() {
               Releases
             </a>
             <Link
-              href="/"
+              href="/lite"
               className="px-3 py-1.5 border border-navy text-navy rounded-sm font-semibold hover:bg-navy hover:text-white transition-colors"
             >
               Open Web (Lite)
@@ -189,7 +189,7 @@ export function LandingHub() {
                   Download Desktop (Pro)
                 </a>
                 <Link
-                  href="/"
+                  href="/lite"
                   className="inline-flex items-center gap-2 px-5 py-3 text-sm font-semibold text-navy bg-paper border border-rule-strong hover:border-navy rounded-sm transition-colors"
                 >
                   Continue on Web (Lite)

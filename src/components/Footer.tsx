@@ -9,7 +9,7 @@ export function Footer() {
         <p className="font-medium text-ink text-center">{BRAND.copyright}</p>
         <div className="flex items-center gap-3">
           <Link
-            href="/hub"
+            href="/"
             className="text-navy font-medium hover:underline underline-offset-2"
           >
             Platform Hub &amp; Pro
